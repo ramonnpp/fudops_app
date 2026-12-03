@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/theme/app_theme.dart';
-import 'features/auth/screens/outlet_login_screen.dart';
-import 'features/auth/screens/staff_pin_screen.dart';
+import 'features/auth/screens/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,7 +61,7 @@ class MyApp extends StatelessWidget {
       );
     }
 
-    final session = Supabase.instance.client.auth.currentSession;
-    return session != null ? const StaffPinScreen() : const OutletLoginScreen();
+    // Tampilkan SplashScreen animasi, lalu otomatis arahkan sesuai status sesi
+    return const SplashScreen();
   }
 }
