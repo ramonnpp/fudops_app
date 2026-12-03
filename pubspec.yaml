@@ -14,6 +14,7 @@ dependencies:
   intl: ^0.20.2
   provider: ^6.0.5
   flutter_dotenv: ^6.0.2
+  flutter_launcher_icons: ^0.14.3
 
 dev_dependencies:
   flutter_test:
@@ -25,3 +26,10 @@ flutter:
   assets:
     - .env
     - assets/images/logo_fudops.png
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/logo_fudops.png"
+  adaptive_icon_background: "#034694"
+  adaptive_icon_foreground: "assets/images/logo_fudops.png"
