@@ -61,8 +61,8 @@ class _SplashScreenState extends State<SplashScreen>
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (_, __, ___) => nextScreen,
-        transitionsBuilder: (_, animation, __, child) {
+        pageBuilder: (_, _, _) => nextScreen,
+        transitionsBuilder: (_, animation, _, child) {
           return FadeTransition(opacity: animation, child: child);
         },
       ),
@@ -99,7 +99,7 @@ class _SplashScreenState extends State<SplashScreen>
                 height: 280,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.05),
+                  color: Colors.white.withValues(alpha: 0.05),
                 ),
               ),
             ),
@@ -111,7 +111,7 @@ class _SplashScreenState extends State<SplashScreen>
                 height: 320,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: accentOrange.withOpacity(0.10),
+                  color: accentOrange.withValues(alpha: 0.10),
                 ),
               ),
             ),
@@ -135,21 +135,21 @@ class _SplashScreenState extends State<SplashScreen>
                           borderRadius: BorderRadius.circular(28),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.22),
+                              color: Colors.black.withValues(alpha: 0.22),
                               blurRadius: 24,
                               offset: const Offset(0, 12),
                             ),
                             BoxShadow(
-                              color: accentOrange.withOpacity(0.28),
+                              color: accentOrange.withValues(alpha: 0.28),
                               blurRadius: 30,
                               spreadRadius: 2,
                             ),
                           ],
                         ),
                         child: Image.asset(
-                          'assets/images/logo_fudops.png',
+                          'assets/images/logo_fudops_no_text.png',
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
+                          errorBuilder: (_, _, _) => const Icon(
                             Icons.restaurant_menu_rounded,
                             size: 56,
                             color: primaryBlue,
@@ -187,7 +187,7 @@ class _SplashScreenState extends State<SplashScreen>
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 2.2,
-                          color: Colors.white.withOpacity(0.75),
+                          color: Colors.white.withValues(alpha: 0.75),
                         ),
                       ),
                     ],
@@ -211,7 +211,7 @@ class _SplashScreenState extends State<SplashScreen>
                         borderRadius: BorderRadius.circular(8),
                         child: LinearProgressIndicator(
                           minHeight: 4,
-                          backgroundColor: Colors.white.withOpacity(0.18),
+                          backgroundColor: Colors.white.withValues(alpha: 0.18),
                           valueColor: const AlwaysStoppedAnimation<Color>(
                             accentOrange,
                           ),
@@ -223,7 +223,7 @@ class _SplashScreenState extends State<SplashScreen>
                       'Menyiapkan ruang kerja...',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
-                        color: Colors.white.withOpacity(0.65),
+                        color: Colors.white.withValues(alpha: 0.65),
                       ),
                     ),
                   ],

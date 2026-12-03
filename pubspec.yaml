@@ -26,6 +26,7 @@ flutter:
   assets:
     - .env
     - assets/images/logo_fudops.png
+    - assets/images/logo_fudops_no_text.png
 
 flutter_launcher_icons:
   android: true

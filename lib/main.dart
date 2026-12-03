@@ -20,7 +20,7 @@ Future<void> main() async {
       );
     }
 
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
+    await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   } catch (e, stack) {
     initError = e.toString();
     debugPrint('SUPABASE INIT ERROR: $e');
