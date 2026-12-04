@@ -23,6 +23,36 @@ class AuthService {
     }
   }
 
+  /// Verifikasi PIN supervisor untuk aksi void/hapus (6 digit)
+  Future<bool> verifySupervisorPin(String pin) async {
+    try {
+      final response = await _supabase
+          .from('staff_profiles')
+          .select()
+          .inFilter('role', ['admin', 'manager'])
+          .eq('pin_code', pin)
+          .eq('is_active', true)
+          .maybeSingle();
+      return response != null;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  Future<StaffModel?> getStaffById(String staffId) async {
+    try {
+      final response = await _supabase
+          .from('staff_profiles')
+          .select()
+          .eq('id', staffId)
+          .maybeSingle();
+      if (response == null) return null;
+      return StaffModel.fromMap(response);
+    } catch (e) {
+      return null;
+    }
+  }
+
   Future<List<StaffModel>> getActiveStaff() async {
     try {
       final response = await _supabase

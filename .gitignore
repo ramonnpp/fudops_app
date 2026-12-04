@@ -49,4 +49,5 @@ app.*.map.json
 /.vscode/
 /graphify-out/
 /.claude/
-/.agent/
+/agent/
+/fudops_app/

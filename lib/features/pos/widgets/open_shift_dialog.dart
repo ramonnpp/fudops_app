@@ -19,10 +19,9 @@ class _OpenShiftDialogState extends State<OpenShiftDialog> {
   String? _error;
 
   final List<_PresetChip> _presets = [
-    _PresetChip(label: 'Rp 0 (Tanpa Modal)', value: 0),
+    _PresetChip(label: 'Rp 100.000', value: 100000),
     _PresetChip(label: 'Rp 200.000', value: 200000),
     _PresetChip(label: 'Rp 500.000', value: 500000),
-    _PresetChip(label: 'Rp 1.000.000', value: 1000000),
   ];
 
   Future<void> _handleSubmit() async {
