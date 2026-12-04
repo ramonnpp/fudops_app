@@ -1,20 +1,91 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../models/order_model.dart';
 import '../../../models/staff_model.dart';
+import '../../../services/kitchen_service.dart';
 import '../../auth/screens/staff_pin_screen.dart';
+import '../widgets/order_ticket_card.dart';
+import '../widgets/stock_toggle_sheet.dart';
+import '../widgets/batch_summary_sheet.dart';
 
 class KitchenHomeScreen extends StatefulWidget {
   final StaffModel staff;
-  const KitchenHomeScreen({super.key, required this.staff});
+  final String? outletId;
+  const KitchenHomeScreen({super.key, required this.staff, this.outletId});
 
   @override
   State<KitchenHomeScreen> createState() => _KitchenHomeScreenState();
 }
 
 class _KitchenHomeScreenState extends State<KitchenHomeScreen> {
-  static const Color kdsBg = Color(0xFF0F172A);
-  static const Color kdsSurface = Color(0xFF1E293B);
-  static const Color kdsBorder = Color(0xFF334155);
+  final _kitchenService = KitchenService();
+  StreamSubscription? _orderSub;
+
+  List<OrderModel> _allOrders = [];
+  final _newReadyOrders = <OrderModel>[];
+  bool _bannerVisible = false;
+  int _prevPendingCount = 0;
+
+  // Batch cooking summary
+  Map<int, int> _batchCounts = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribeRealtime();
+    _loadBatchSummary();
+  }
+
+  void _subscribeRealtime() {
+    _orderSub = _kitchenService.streamOrders(outletId: widget.outletId).listen((
+      orders,
+    ) {
+      if (!mounted) return;
+      setState(() => _allOrders = orders);
+
+      final pending = orders
+          .where((o) => o.kitchenStatus == 'pending')
+          .toList();
+      if (pending.length > _prevPendingCount) {
+        // Ada order baru masuk
+        _prevPendingCount = pending.length;
+      }
+
+      // Cek order jadi ready
+      final ready = orders.where((o) => o.kitchenStatus == 'ready').toList();
+      if (ready.isNotEmpty && !_bannerVisible) {
+        _showReadyBanner(ready);
+      }
+
+      _loadBatchSummary();
+    }, onError: (_) {});
+  }
+
+  void _showReadyBanner(List<OrderModel> readyOrders) {
+    setState(() {
+      _newReadyOrders.clear();
+      _newReadyOrders.addAll(readyOrders.take(5));
+      _bannerVisible = true;
+    });
+    Future.delayed(const Duration(seconds: 12), () {
+      if (mounted) setState(() => _bannerVisible = false);
+    });
+  }
+
+  Future<void> _loadBatchSummary() async {
+    final counts = await _kitchenService.getBatchCookingCount(
+      outletId: widget.outletId,
+    );
+    if (mounted) setState(() => _batchCounts = counts);
+  }
+
+  List<OrderModel> _byStatus(String status) {
+    return _allOrders
+        .where((o) => o.kitchenStatus == status && o.paymentStatus != 'void')
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
 
   void _goBack() {
     Navigator.of(
@@ -22,124 +93,363 @@ class _KitchenHomeScreenState extends State<KitchenHomeScreen> {
     ).pushReplacement(AppTheme.fadeSlideRoute(const StaffPinScreen()));
   }
 
+  Future<void> _showStockSheet() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => StockToggleSheet(outletId: widget.outletId),
+    );
+  }
+
+  Future<void> _showBatchSheet() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => BatchSummarySheet(
+        batchCounts: _batchCounts,
+        outletId: widget.outletId,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _orderSub?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final pending = _byStatus('pending');
+    final preparing = _byStatus('preparing');
+    final ready = _byStatus('ready');
+
     return Scaffold(
       backgroundColor: kdsBg,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: kdsSurface,
-        foregroundColor: Colors.white,
-        title: Row(
-          children: [
+      appBar: _buildAppBar(pending.length),
+      body: Stack(
+        children: [
+          Column(
+            children: [
+              if (_bannerVisible) _buildReadyBanner(),
+              Expanded(
+                child: _allOrders.isEmpty
+                    ? _buildEmptyState()
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildColumn(
+                            'Pesanan Baru',
+                            'pending',
+                            pending,
+                            AppTheme.accent,
+                            Icons.notifications_active_rounded,
+                          ),
+                          _colDivider(),
+                          _buildColumn(
+                            'Sedang Dimasak',
+                            'preparing',
+                            preparing,
+                            AppTheme.primary,
+                            Icons.restaurant_rounded,
+                          ),
+                          _colDivider(),
+                          _buildColumn(
+                            'Siap Disaji',
+                            'ready',
+                            ready,
+                            AppTheme.success,
+                            Icons.check_circle_outline_rounded,
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(int pendingCount) {
+    return AppBar(
+      automaticallyImplyLeading: false,
+      backgroundColor: kdsSurface,
+      foregroundColor: Colors.white,
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: AppTheme.accent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.soup_kitchen_rounded,
+              size: 20,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Text(
+            'Layar Dapur (KDS)',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 17,
+            ),
+          ),
+          const Spacer(),
+          if (pendingCount > 0)
             Container(
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: AppTheme.accent,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(20),
               ),
-              child: const Icon(
-                Icons.soup_kitchen_rounded,
-                size: 20,
-                color: Colors.white,
+              child: Text(
+                '$pendingCount baru',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
               ),
             ),
+        ],
+      ),
+      actions: [
+        IconButton(
+          icon: Badge(
+            isLabelVisible: _batchCounts.isNotEmpty,
+            label: Text('${_batchCounts.values.fold(0, (a, b) => a + b)}'),
+            child: const Icon(Icons.list_alt_rounded, color: Colors.white70),
+          ),
+          tooltip: 'Ringkasan Masak',
+          onPressed: _showBatchSheet,
+        ),
+        IconButton(
+          icon: const Icon(Icons.inventory_2_outlined, color: Colors.white70),
+          tooltip: 'Stok Menu (86)',
+          onPressed: _showStockSheet,
+        ),
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppTheme.accent.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.person, size: 14, color: AppTheme.accent),
+              const SizedBox(width: 5),
+              Text(
+                widget.staff.name,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.lock_outline_rounded, color: Colors.white70),
+          tooltip: 'Kunci Layar',
+          onPressed: _goBack,
+        ),
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
+  Widget _buildReadyBanner() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      color: AppTheme.success,
+      child: SafeArea(
+        bottom: false,
+        child: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.white, size: 20),
             const SizedBox(width: 10),
-            const Text(
-              'Layar Dapur (KDS)',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                '${_newReadyOrders.length} pesanan siap disaji!',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _bannerVisible = false),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              child: const Text(
+                'Tutup',
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
           ],
         ),
-        actions: [
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.soup_kitchen_outlined,
+            size: 64,
+            color: Colors.white.withValues(alpha: 0.15),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Belum ada pesanan',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: Colors.white.withValues(alpha: 0.4),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Pesanan baru dari kasir & QR tamu\nakan muncul di sini secara real-time',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.white.withValues(alpha: 0.25),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildColumn(
+    String title,
+    String status,
+    List<OrderModel> orders,
+    Color color,
+    IconData icon,
+  ) {
+    return Expanded(
+      child: Column(
+        children: [
+          // Header kolom
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: AppTheme.accent.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(20),
+              color: color.withValues(alpha: 0.1),
+              border: Border(bottom: BorderSide(color: color, width: 2)),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.circle, size: 8, color: AppTheme.accent),
-                const SizedBox(width: 6),
-                Text(
-                  widget.staff.name,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.accent,
+                Icon(icon, color: color, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${orders.length}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.lock_outline_rounded, color: Colors.white70),
-            onPressed: _goBack,
-            tooltip: 'Kunci Layar / Ganti Staf',
+          // Daftar tiket
+          Expanded(
+            child: orders.isEmpty
+                ? Center(
+                    child: Text(
+                      '-',
+                      style: TextStyle(
+                        fontSize: 24,
+                        color: color.withValues(alpha: 0.2),
+                        fontWeight: FontWeight.w300,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(8),
+                    itemCount: orders.length,
+                    itemBuilder: (ctx, i) => OrderTicketCard(
+                      order: orders[i],
+                      status: status,
+                      outletId: widget.outletId,
+                      onAdvance: () => _advanceStatus(orders[i], status),
+                    ),
+                  ),
           ),
-          const SizedBox(width: 4),
         ],
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Container(
-              padding: const EdgeInsets.all(32),
-              decoration: BoxDecoration(
-                color: kdsSurface,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: kdsBorder),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppTheme.accent.withValues(alpha: 0.14),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.receipt_long_rounded,
-                      size: 52,
-                      color: AppTheme.accent,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Menunggu Pesanan Masuk',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Pesanan baru dari kasir akan muncul secara otomatis di layar ini secara real-time (Sprint 4).',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: Colors.white60,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
+
+  Widget _colDivider() => Container(width: 1, color: kdsBorder);
+
+  Future<void> _advanceStatus(OrderModel order, String currentStatus) async {
+    String nextStatus;
+    switch (currentStatus) {
+      case 'pending':
+        nextStatus = 'preparing';
+      case 'preparing':
+        nextStatus = 'ready';
+      case 'ready':
+        nextStatus = 'served';
+      default:
+        return;
+    }
+
+    try {
+      await _kitchenService.updateKitchenStatus(
+        orderId: order.id,
+        status: nextStatus,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal update: $e')));
+      }
+    }
+  }
 }
+
+const Color kdsBg = Color(0xFF0F172A);
+const Color kdsSurface = Color(0xFF1E293B);
+const Color kdsBorder = Color(0xFF334155);

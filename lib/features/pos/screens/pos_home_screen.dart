@@ -57,6 +57,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   int? _selectedTableId;
   int _pendingQrCount = 0;
   StreamSubscription? _orderSub;
+  StreamSubscription? _menuSub;
 
   @override
   void initState() {
@@ -148,6 +149,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
           _selectedCategoryId = categories.first.id;
         }
       });
+      _subscribeMenus();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -197,6 +199,17 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       if (incomingIds.isNotEmpty) {
         _loadTables();
       }
+    }, onError: (_) {});
+  }
+
+  void _subscribeMenus() {
+    _menuSub?.cancel();
+    _menuSub = _productService.streamMenus().listen((menus) {
+      if (!mounted) return;
+      // Update daftar produk realtime — menu yang di-86 kitchen langsung hilang
+      setState(() {
+        _products = menus;
+      });
     }, onError: (_) {});
   }
 
@@ -830,6 +843,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   @override
   void dispose() {
     _orderSub?.cancel();
+    _menuSub?.cancel();
     super.dispose();
   }
 }

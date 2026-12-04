@@ -5,6 +5,17 @@ import '../models/product_model.dart';
 class ProductService {
   final _supabase = Supabase.instance.client;
 
+  /// Stream realtime perubahan menu (is_available, price, dll.)
+  Stream<List<ProductModel>> streamMenus({String? outletId}) {
+    final base = _supabase
+        .from('menus')
+        .stream(primaryKey: ['id'])
+        .map((rows) => rows.map((j) => ProductModel.fromMap(j)).toList());
+    if (outletId == null || outletId.isEmpty) return base;
+    return base.map(
+        (menus) => menus.where((m) => m.outletId == outletId).toList());
+  }
+
   Future<List<CategoryModel>> getCategories({String? outletId}) async {
     try {
       var query = _supabase
