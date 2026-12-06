@@ -15,6 +15,7 @@ class OrderModel {
   final String? paymentMethod;
   final num subtotal;
   final num taxAmount;
+  final num serviceChargeAmount;
   final num discountAmount;
   final num grandTotal;
   final num? cashReceived;
@@ -39,6 +40,7 @@ class OrderModel {
     this.paymentMethod,
     this.subtotal = 0,
     this.taxAmount = 0,
+    this.serviceChargeAmount = 0,
     this.discountAmount = 0,
     required this.grandTotal,
     this.cashReceived,
@@ -73,6 +75,7 @@ class OrderModel {
       paymentMethod: map['payment_method'] as String?,
       subtotal: (map['subtotal'] as num?) ?? 0,
       taxAmount: (map['tax_amount'] as num?) ?? 0,
+      serviceChargeAmount: (map['service_charge_amount'] as num?) ?? 0,
       discountAmount: (map['discount_amount'] as num?) ?? 0,
       grandTotal:
           (map['grand_total'] as num?) ?? (map['total_amount'] as num?) ?? 0,
@@ -98,6 +101,7 @@ class OrderModel {
     'payment_method': paymentMethod,
     'subtotal': subtotal,
     'tax_amount': taxAmount,
+    'service_charge_amount': serviceChargeAmount,
     'discount_amount': discountAmount,
     'grand_total': grandTotal,
     'cash_received': cashReceived,
@@ -122,6 +126,7 @@ class OrderModel {
     String? paymentMethod,
     num? subtotal,
     num? taxAmount,
+    num? serviceChargeAmount,
     num? discountAmount,
     num? grandTotal,
     num? cashReceived,
@@ -146,6 +151,7 @@ class OrderModel {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       subtotal: subtotal ?? this.subtotal,
       taxAmount: taxAmount ?? this.taxAmount,
+      serviceChargeAmount: serviceChargeAmount ?? this.serviceChargeAmount,
       discountAmount: discountAmount ?? this.discountAmount,
       grandTotal: grandTotal ?? this.grandTotal,
       cashReceived: cashReceived ?? this.cashReceived,

@@ -1,1 +1,15 @@
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
+  errors:
+    deprecated_member_use: ignore
+    deprecated_member_use_from_inline_session: ignore
+    deprecated_member_use_from_packages:
+      dart:html: ignore
 include: package:flutter_lints/flutter.yaml

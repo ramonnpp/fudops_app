@@ -16,6 +16,7 @@ dependencies:
   flutter_dotenv: ^6.0.2
   flutter_launcher_icons: ^0.14.3
   qr_flutter: ^4.1.0
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -28,6 +29,8 @@ flutter:
     - .env
     - assets/images/logo_fudops.png
     - assets/images/logo_fudops_no_text.png
+    - assets/sounds/order_chime.mp3
+    - assets/sounds/ready_chime.mp3
 
 flutter_launcher_icons:
   android: true

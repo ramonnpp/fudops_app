@@ -67,6 +67,17 @@ class TableSessionService {
 
   Future<void> closeSession(String sessionId) async {
     try {
+      // Opsi C: auto-cancel order unpaid di sesi ini
+      // (tamu batal / belum jadi pesan) → jangan sampai dimasak dapur
+      await _supabase
+          .from('orders')
+          .update({
+            'kitchen_status': 'cancelled',
+            'order_status': 'cancelled',
+          })
+          .eq('table_session_id', sessionId)
+          .eq('payment_status', 'unpaid');
+
       await _supabase
           .from('table_sessions')
           .update({
@@ -81,6 +92,16 @@ class TableSessionService {
 
   Future<void> expireSession(String sessionId) async {
     try {
+      // Sama: order unpaid → cancelled
+      await _supabase
+          .from('orders')
+          .update({
+            'kitchen_status': 'cancelled',
+            'order_status': 'cancelled',
+          })
+          .eq('table_session_id', sessionId)
+          .eq('payment_status', 'unpaid');
+
       await _supabase
           .from('table_sessions')
           .update({

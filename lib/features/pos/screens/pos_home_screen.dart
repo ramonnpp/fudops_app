@@ -55,7 +55,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   List<TableModel> _tables = [];
   final Map<int, TableSessionModel> _sessions = {};
   int? _selectedTableId;
-  int _pendingQrCount = 0;
   StreamSubscription? _orderSub;
   StreamSubscription? _menuSub;
 
@@ -145,9 +144,8 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       setState(() {
         _categories = categories;
         _products = products;
-        if (_selectedCategoryId == null && categories.isNotEmpty) {
-          _selectedCategoryId = categories.first.id;
-        }
+        // Default: kategori "Semua" (null), bukan kategori pertama
+        _selectedCategoryId = null;
       });
       _subscribeMenus();
     } catch (e) {
@@ -189,16 +187,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
     _orderSub?.cancel();
     _orderSub = _posService.streamOrders().listen((orders) {
       if (!mounted) return;
-      final freshQr = orders.where(
-        (o) => o.isFromQr && o.isUnpaid && o.paymentStatus == 'unpaid',
-      );
-      final incomingIds = freshQr.map((o) => o.id).toSet();
-      setState(() {
-        _pendingQrCount = incomingIds.length;
-      });
-      if (incomingIds.isNotEmpty) {
-        _loadTables();
-      }
+      _loadTables();
     }, onError: (_) {});
   }
 
@@ -387,26 +376,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
         ],
       ),
       actions: [
-        if (_pendingQrCount > 0)
-          Badge(
-            label: Text('$_pendingQrCount'),
-            child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: AppTheme.accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.qr_code_rounded, size: 16, color: AppTheme.accent),
-                  SizedBox(width: 4),
-                  Text('QR Baru', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.accent)),
-                ],
-              ),
-            ),
-          ),
         const SizedBox(width: 4),
         IconButton(
           icon: const Icon(Icons.grid_view_rounded),

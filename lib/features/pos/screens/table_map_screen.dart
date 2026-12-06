@@ -5,12 +5,11 @@ import '../../../core/utils/currency_helper.dart';
 import '../../../models/staff_model.dart';
 import '../../../models/table_model.dart';
 import '../../../models/table_session_model.dart';
-import '../../../models/order_model.dart';
 import '../../../services/table_service.dart';
 import '../../../services/table_session_service.dart';
 import '../../../services/pos_service.dart';
 import '../widgets/open_table_session_dialog.dart';
-import '../widgets/checkout_dialog.dart';
+import '../widgets/table_session_detail_dialog.dart';
 
 class TableMapScreen extends StatefulWidget {
   final StaffModel staff;
@@ -110,20 +109,18 @@ class _TableMapScreenState extends State<TableMapScreen> {
       );
       if (result != null) _loadTables();
     } else {
-      // Meja terisi/billing -> buka tagihan
-      final bills = await _posService.getOpenBills(tableId: table.id);
-      if (!mounted) return;
-      if (bills.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Belum ada tagihan terbuka di meja ini.'),
-          ),
-        );
-        return;
-      }
-      // Checkout dialog -> Tahap 4
-      await _showBillPreview(context, table, bills);
-      _loadTables();
+      // Meja terisi/billing → buka detail sesi (QR + tagihan + tutup sesi)
+      final session = _sessions[table.id];
+      if (session == null) return;
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (_) => TableSessionDetailDialog(
+          table: table,
+          session: session,
+          staff: widget.staff,
+        ),
+      );
+      if (result == true) _loadTables();
     }
   }
 
@@ -251,20 +248,6 @@ class _TableMapScreenState extends State<TableMapScreen> {
       return '${d.inHours}j ${d.inMinutes % 60}m';
     }
     return '${d.inMinutes}m';
-  }
-
-  /// Checkout tagihan meja
-  Future<void> _showBillPreview(
-    BuildContext context,
-    TableModel table,
-    List<OrderModel> bills,
-  ) async {
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) =>
-          CheckoutDialog(table: table, bills: bills, staff: widget.staff),
-    );
   }
 
   @override

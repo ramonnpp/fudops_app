@@ -126,6 +126,12 @@ class PosService {
     String? paymentMethod,
     num? cashReceived,
     num? changeAmount,
+    // Breakdown finansial (disimpan saat checkout)
+    num? subtotal,
+    num? taxAmount,
+    num? serviceChargeAmount,
+    num? discountAmount,
+    num? grandTotal,
   }) async {
     try {
       await _supabase.from('orders').update({
@@ -133,6 +139,11 @@ class PosService {
         'payment_method': paymentMethod,
         'cash_received': cashReceived,
         'change_amount': changeAmount,
+        if (subtotal != null) 'subtotal': subtotal,
+        if (taxAmount != null) 'tax_amount': taxAmount,
+        if (serviceChargeAmount != null) 'service_charge_amount': serviceChargeAmount,
+        if (discountAmount != null) 'discount_amount': discountAmount,
+        if (grandTotal != null) 'grand_total': grandTotal,
         if (status == 'void') 'order_status': 'cancelled',
       }).eq('id', orderId);
     } catch (e) {

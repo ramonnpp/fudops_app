@@ -547,6 +547,12 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
           paymentMethod: _paymentMethod,
           cashReceived: _paymentMethod == 'cash' ? _cashReceived : null,
           changeAmount: _paymentMethod == 'cash' ? _change : null,
+          // Breakdown finansial
+          subtotal: _subtotal,
+          taxAmount: _taxAmount,
+          serviceChargeAmount: _serviceAmount,
+          discountAmount: _discountAmount,
+          grandTotal: _grandTotal,
         );
       }
 

@@ -225,7 +225,7 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
   Widget _buildQrView() {
     final session = _session!;
     // Payload QR: URL deep link + session token (untuk halaman menu tamu)
-    final qrPayload = 'https://fudops.app/menu?token=${session.sessionToken}';
+    final qrPayload = 'https://fudops-guest-menu-2122.web.app/?token=${session.sessionToken}';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

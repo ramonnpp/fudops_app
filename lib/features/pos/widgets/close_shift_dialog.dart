@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_helper.dart';
 import '../../../models/shift_model.dart';
@@ -28,6 +29,12 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
   num _totalQris = 0;
   num _totalDebit = 0;
   num _expectedCash = 0;
+
+  // Breakdown penjualan
+  num _totalSubtotal = 0;
+  num _totalDiscount = 0;
+  num _totalTax = 0;
+  num _totalService = 0;
   num? _actualCash;
   num get _difference {
     if (_actualCash == null) return 0;
@@ -43,21 +50,52 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
   Future<void> _loadSummary() async {
     setState(() => _loading = true);
     try {
+      // Order dengan shift_id ter-set (manual POS / kasir)
       final orders = await _posService.getOrdersByShift(widget.shift.id);
+
+      // Order QR guest — tidak punya shift_id, jadi perlu query terpisah
+      // Ambil semua order QR guest yang SUDAH DIBAYAR dalam rentang shift ini
+      final openedAt = widget.shift.openedAt;
+      final qrRows = await Supabase.instance.client
+          .from('orders')
+          .select()
+          .eq('order_source', 'qr_guest')
+          .eq('payment_status', 'paid')
+          .filter('shift_id', 'is', 'null')
+          .gte('created_at', openedAt.toIso8601String());
+      final qrOrders = List<Map<String, dynamic>>.from(
+          (qrRows as List).map((r) => Map<String, dynamic>.from(r)));
+
+      // Gabung: OrderModel (kasir) + Map (QR guest)
+      final orderMaps = orders
+          .map((o) => {
+                'payment_method': o.paymentMethod,
+                'grand_total': o.grandTotal,
+                'subtotal': o.subtotal,
+                'tax_amount': o.taxAmount,
+                'service_charge_amount': o.serviceChargeAmount,
+                'discount_amount': o.discountAmount,
+              } as Map<String, dynamic>)
+          .toList();
+
       setState(() {
-        for (final o in orders) {
-          if (o.paymentStatus != 'paid') continue;
-          switch (o.paymentMethod) {
+        for (final o in [...orderMaps, ...qrOrders]) {
+          switch (o['payment_method'] as String?) {
             case 'cash':
-              _totalCash += o.grandTotal;
+              _totalCash += (o['grand_total'] as num?) ?? 0;
               break;
             case 'qris':
-              _totalQris += o.grandTotal;
+              _totalQris += (o['grand_total'] as num?) ?? 0;
               break;
             case 'debit':
             case 'transfer':
-              _totalDebit += o.grandTotal;
+              _totalDebit += (o['grand_total'] as num?) ?? 0;
           }
+          // Accumulate breakdown
+          _totalSubtotal += (o['subtotal'] as num?) ?? 0;
+          _totalDiscount += (o['discount_amount'] as num?) ?? 0;
+          _totalTax += (o['tax_amount'] as num?) ?? 0;
+          _totalService += (o['service_charge_amount'] as num?) ?? 0;
         }
         _expectedCash = _totalCash + widget.shift.openingCash;
       });
@@ -221,6 +259,38 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
                             'Modal Awal Laci',
                             CurrencyHelper.formatIDR(widget.shift.openingCash),
                             Icons.payments_rounded,
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 4),
+                            child: Divider(height: 1),
+                          ),
+                          _buildSummaryRow(
+                            'Total Penjualan (Subtotal)',
+                            CurrencyHelper.formatIDR(_totalSubtotal),
+                            Icons.receipt_long_rounded,
+                          ),
+                          if (_totalDiscount > 0)
+                            _buildSummaryRow(
+                              'Total Diskon',
+                              '- ${CurrencyHelper.formatIDR(_totalDiscount)}',
+                              Icons.local_offer_rounded,
+                              valueColor: AppTheme.danger,
+                            ),
+                          if (_totalService > 0)
+                            _buildSummaryRow(
+                              'Total Service Charge',
+                              CurrencyHelper.formatIDR(_totalService),
+                              Icons.room_service_rounded,
+                            ),
+                          if (_totalTax > 0)
+                            _buildSummaryRow(
+                              'Total Pajak (PB1)',
+                              CurrencyHelper.formatIDR(_totalTax),
+                              Icons.receipt_rounded,
+                            ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 4),
+                            child: Divider(height: 1),
                           ),
                           _buildSummaryRow(
                             'Total Penjualan Tunai',
@@ -406,8 +476,9 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
   Widget _buildSummaryRow(
     String label,
     String value,
-    IconData icon,
-  ) {
+    IconData icon, {
+    Color? valueColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -425,7 +496,11 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
           ),
           Text(
             value,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: valueColor ?? AppTheme.textPrimary,
+            ),
           ),
         ],
       ),

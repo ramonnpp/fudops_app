@@ -51,3 +51,4 @@ app.*.map.json
 /.claude/
 /agent/
 /fudops_app/
+web/env

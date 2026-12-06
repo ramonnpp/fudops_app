@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../models/order_model.dart';
 import '../../../models/staff_model.dart';
 import '../../../services/kitchen_service.dart';
+import '../../../services/chime_service.dart';
 import '../../auth/screens/staff_pin_screen.dart';
 import '../widgets/order_ticket_card.dart';
 import '../widgets/stock_toggle_sheet.dart';
@@ -48,19 +49,25 @@ class _KitchenHomeScreenState extends State<KitchenHomeScreen> {
           .where((o) => o.kitchenStatus == 'pending')
           .toList();
       if (pending.length > _prevPendingCount) {
-        // Ada order baru masuk
+        // Order baru masuk → bunyikan chime
+        ChimeService.playOrderChime();
+        _prevPendingCount = pending.length;
+      } else if (pending.length < _prevPendingCount) {
         _prevPendingCount = pending.length;
       }
 
       // Cek order jadi ready
       final ready = orders.where((o) => o.kitchenStatus == 'ready').toList();
       if (ready.isNotEmpty && !_bannerVisible) {
+        ChimeService.playReadyChime();
         _showReadyBanner(ready);
       }
 
       _loadBatchSummary();
     }, onError: (_) {});
   }
+
+  /// Bunyi order siap disaji → pakai ChimeService (custom mp3)
 
   void _showReadyBanner(List<OrderModel> readyOrders) {
     setState(() {
@@ -82,7 +89,12 @@ class _KitchenHomeScreenState extends State<KitchenHomeScreen> {
 
   List<OrderModel> _byStatus(String status) {
     return _allOrders
-        .where((o) => o.kitchenStatus == status && o.paymentStatus != 'void')
+        .where(
+          (o) =>
+              o.kitchenStatus == status &&
+              o.kitchenStatus != 'cancelled' &&
+              o.paymentStatus != 'void',
+        )
         .toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   }
@@ -232,7 +244,7 @@ class _KitchenHomeScreenState extends State<KitchenHomeScreen> {
         ),
         IconButton(
           icon: const Icon(Icons.inventory_2_outlined, color: Colors.white70),
-          tooltip: 'Stok Menu (86)',
+          tooltip: 'Stok Menu',
           onPressed: _showStockSheet,
         ),
         Container(

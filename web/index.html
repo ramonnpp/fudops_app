@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html>
+
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -27,11 +28,20 @@
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/png" href="favicon.png" />
 
-  <title>fudops_app</title>
+  <title>FudOps Guest Menu</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- Supabase config untuk flutter_dotenv (web) -->
+  <script>
+    window.env = {
+      'SUPABASE_URL': 'https://uyjkiuskvczknvpvfpde.supabase.co',
+      'SUPABASE_ANON_KEY': 'sb_publishable_qi-kJQxCIstim0FQ416Fww_L0y6Pp-I'
+    };
+  </script>
 </head>
+
 <body>
   <!--
     You can customize the "flutter_bootstrap.js" script.
@@ -43,4 +53,5 @@
   -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
+
 </html>
