@@ -23,13 +23,11 @@ class OpenTableSessionDialog extends StatefulWidget {
 class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
   final _sessionService = TableSessionService();
   final _tableService = TableService();
-  int _guestCount = 2;
   bool _loading = false;
   bool _sessionCreated = false;
   String? _error;
   TableSessionModel? _session;
 
-  // Alur dua langkah: 1) input jumlah tamu -> 2) tampil QR dinamis
   Future<void> _createSession() async {
     setState(() {
       _loading = true;
@@ -39,9 +37,8 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
       final session = await _sessionService.openSession(
         tableId: widget.table.id,
         staffId: widget.staff.id,
-        guestCount: _guestCount,
+        guestCount: 1,
       );
-      // Update meja jadi occupied
       await _tableService.setOccupied(widget.table.id);
       if (!mounted) return;
       setState(() {
@@ -66,15 +63,13 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
         constraints: const BoxConstraints(maxWidth: 480),
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: _sessionCreated
-              ? _buildQrView()
-              : _buildGuestInputView(),
+          child: _sessionCreated ? _buildQrView() : _buildOpenSessionView(),
         ),
       ),
     );
   }
 
-  Widget _buildGuestInputView() {
+  Widget _buildOpenSessionView() {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,38 +112,33 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
             ),
           ],
         ),
-        const SizedBox(height: 18),
-        const Text(
-          'Jumlah tamu yang duduk di meja ini (opsional):',
-          style: TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _buildStepperButton(
-              icon: Icons.remove_rounded,
-              onTap: _guestCount > 1
-                  ? () => setState(() => _guestCount--)
-                  : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(
-                '$_guestCount orang',
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppTheme.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.event_seat_rounded,
+                color: AppTheme.primary,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Kapasitas: ${widget.table.capacity} Kursi',
                 style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.primary,
                 ),
               ),
-            ),
-            _buildStepperButton(
-              icon: Icons.add_rounded,
-              onTap: _guestCount < 20
-                  ? () => setState(() => _guestCount++)
-                  : null,
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         const Text(
@@ -171,8 +161,7 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed:
-                    _loading ? null : () => Navigator.pop(context),
+                onPressed: _loading ? null : () => Navigator.pop(context),
                 child: const Text('Batal'),
               ),
             ),
@@ -202,30 +191,10 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
     );
   }
 
-  Widget _buildStepperButton({required IconData icon, VoidCallback? onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: onTap != null
-              ? AppTheme.primary.withValues(alpha: 0.1)
-              : AppTheme.background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(
-          icon,
-          color: onTap != null ? AppTheme.primary : AppTheme.border,
-        ),
-      ),
-    );
-  }
-
   Widget _buildQrView() {
     final session = _session!;
-    // Payload QR: URL deep link + session token (untuk halaman menu tamu)
-    final qrPayload = 'https://fudops-guest-menu-2122.web.app/?token=${session.sessionToken}';
+    final qrPayload =
+        'https://fudops-guest-menu-2122.web.app/?token=${session.sessionToken}';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -245,20 +214,17 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
               ),
             ),
             const SizedBox(width: 14),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Sesi Meja Berhasil Dibuat',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    'Cetak QR & serahkan ke tamu',
-                    style: TextStyle(
+                    'Meja ${widget.table.tableNumber} • ${widget.table.capacity} Kursi',
+                    style: const TextStyle(
                       fontSize: 13,
                       color: AppTheme.textSecondary,
                     ),
@@ -320,7 +286,7 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
         const SizedBox(height: 14),
         Center(
           child: Text(
-            'Kode ${session.sessionToken} • $_guestCount tamu',
+            'Kode ${session.sessionToken} • ${widget.table.capacity} Kursi',
             style: const TextStyle(
               fontSize: 13,
               color: AppTheme.textSecondary,
@@ -335,7 +301,6 @@ class _OpenTableSessionDialogState extends State<OpenTableSessionDialog> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () {
-                  // Cetak tiket QR (placeholder — terhubung ke printer termal di tahap lanjut)
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(

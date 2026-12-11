@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_alert.dart';
 import '../../../services/auth_service.dart';
 import '../../../models/staff_model.dart';
 import '../../pos/screens/pos_home_screen.dart';
@@ -27,8 +29,12 @@ class _StaffPinScreenState extends State<StaffPinScreen>
   String _searchQuery = '';
   String _pin = '';
   String _error = '';
+  String? _lockMessage; // pesan khusus saat akun terkunci perangkat lain
   late Timer _ticker;
   late DateTime _now;
+
+  /// Device ID unik perangkat ini (di-generate sekali dan di-cache di shared_prefs).
+  String? _deviceId;
 
   late final AnimationController _entranceController;
   late final AnimationController _shakeController;
@@ -62,9 +68,21 @@ class _StaffPinScreenState extends State<StaffPinScreen>
     );
 
     _loadStaff();
+    _initDeviceId();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
+  }
+
+  Future<void> _initDeviceId() async {
+    final prefs = await SharedPreferences.getInstance();
+    var id = prefs.getString('device_id');
+    if (id == null || id.isEmpty) {
+      id = DateTime.now().millisecondsSinceEpoch.toRadixString(36) +
+          math.Random().nextInt(999999).toString().padLeft(6, '0');
+      await prefs.setString('device_id', id);
+    }
+    _deviceId = id;
   }
 
   Future<void> _loadStaff() async {
@@ -144,16 +162,54 @@ class _StaffPinScreenState extends State<StaffPinScreen>
 
   Future<void> _verifyPin(String pin) async {
     final staff = _selected!;
-    if (pin == staff.pinCode) {
+
+    // Validasi device lock sebelum verifikasi PIN
+    if (_deviceId == null) {
+      setState(() => _error = 'ID perangkat belum siap, coba lagi.');
+      return;
+    }
+
+    try {
+      // Verifikasi PIN dengan cek single-device lock
+      final verifiedStaff = await _auth.verifyPinWithDeviceCheck(
+        staffId: staff.id,
+        pin: pin,
+        deviceId: _deviceId!,
+      );
+
+      // Kunci perangkat ini ke akun staf
+      await _auth.lockDevice(staffId: verifiedStaff.id, deviceId: _deviceId!);
+
       HapticFeedback.mediumImpact();
-      final destination = staff.role == 'kitchen'
-          ? KitchenHomeScreen(staff: staff)
-          : PosHomeScreen(staff: staff);
+      if (!mounted) return;
+      final destination = verifiedStaff.role == 'kitchen'
+          ? KitchenHomeScreen(staff: verifiedStaff)
+          : PosHomeScreen(staff: verifiedStaff);
       Navigator.pushReplacement(context, AppTheme.fadeSlideRoute(destination));
-    } else {
+    } on StaffSessionLockedException catch (e) {
+      // Akun aktif di perangkat lain → alert modern
+      HapticFeedback.heavyImpact();
+      if (mounted) {
+        await AppAlert.show(
+          context: context,
+          type: AppAlertType.error,
+          title: 'Sesi Terkunci',
+          message: e.message,
+          confirmLabel: 'Mengerti',
+          showActions: true,
+        );
+      }
+      setState(() {
+        _pin = '';
+        _lockMessage = null;
+      });
+    } catch (e) {
       HapticFeedback.heavyImpact();
       _shakeController.forward(from: 0);
-      setState(() => _error = 'PIN tidak cocok, silakan ulangi.');
+      setState(() {
+        _error = 'PIN tidak cocok, silakan ulangi.';
+        _lockMessage = null;
+      });
       await Future.delayed(const Duration(milliseconds: 650));
       if (mounted) {
         setState(() {
@@ -304,6 +360,15 @@ class _StaffPinScreenState extends State<StaffPinScreen>
     );
 
     if (ok == true && mounted) {
+      // Lepas kunci perangkat sebelum logout
+      if (_deviceId != null && _selected != null) {
+        try {
+          await _auth.unlockDevice(
+            staffId: _selected!.id,
+            deviceId: _deviceId!,
+          );
+        } catch (_) {}
+      }
       await _auth.signOut();
       if (mounted) {
         Navigator.of(context).pushReplacement(
@@ -1176,12 +1241,13 @@ class _StaffPinScreenState extends State<StaffPinScreen>
 
                 SizedBox(height: isCompactHeight ? 6 : 10),
                 SizedBox(
-                  height: 20,
+                  height: 40,
                   child: AnimatedOpacity(
                     duration: const Duration(milliseconds: 160),
                     opacity: _error.isNotEmpty ? 1.0 : 0.0,
                     child: Text(
-                      _error,
+                      _lockMessage ?? _error,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: AppTheme.danger,
                         fontSize: 12.5,

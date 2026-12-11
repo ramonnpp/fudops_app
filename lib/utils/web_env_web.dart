@@ -1,4 +1,4 @@
-// ignore_for_file: deprecated_member_use_from_packages
+// ignore_for_file: deprecated_member_use_from_packages, avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 import 'package:flutter/foundation.dart' show debugPrint;
 

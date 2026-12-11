@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/rupiah_input_formatter.dart';
 import '../../../services/shift_service.dart';
 import '../../../models/staff_model.dart';
 
@@ -31,11 +32,7 @@ class _OpenShiftDialogState extends State<OpenShiftDialog> {
       _error = null;
     });
     try {
-      final amount =
-          double.tryParse(
-            _cashController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-          ) ??
-          0;
+      final amount = parseRupiahToInt(_cashController.text).toDouble();
       final shift = await ShiftService().createShift(
         cashierId: widget.staff.id,
         openingCash: amount,
@@ -120,6 +117,7 @@ class _OpenShiftDialogState extends State<OpenShiftDialog> {
                 TextFormField(
                   controller: _cashController,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [RupiahInputFormatter()],
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -163,7 +161,7 @@ class _OpenShiftDialogState extends State<OpenShiftDialog> {
                       onSelected: (_) {
                         setState(() {
                           _selectedPreset = p.value;
-                          _cashController.text = p.value.toString();
+                          _cashController.text = formatRupiah(p.value.toInt());
                         });
                       },
                     );

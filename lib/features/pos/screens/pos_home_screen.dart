@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_helper.dart';
 import '../../../models/cart_item_model.dart';
 import '../../../models/category_model.dart';
-import '../../../models/order_item_model.dart';
 import '../../../models/product_model.dart';
 import '../../../models/staff_model.dart';
 import '../../../models/shift_model.dart';
@@ -49,7 +49,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
 
   // Keranjang (order manual saat ini)
   final List<CartItemModel> _cart = [];
-  String _orderType = 'dine_in';
+  String _orderType = 'take_away';
 
   // Sesi & tagihan meja aktif
   List<TableModel> _tables = [];
@@ -57,6 +57,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   int? _selectedTableId;
   StreamSubscription? _orderSub;
   StreamSubscription? _menuSub;
+  StreamSubscription? _tableSub;
 
   @override
   void initState() {
@@ -114,6 +115,8 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
             _loadMenu();
             _loadTables();
             _subscribeOrders();
+      _subscribeTables();
+            _subscribeTables();
           } else {
             _goBack();
           }
@@ -126,6 +129,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       _loadMenu();
       _loadTables();
       _subscribeOrders();
+      _subscribeTables();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -165,8 +169,9 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
         if (_selectedTableId == null && tables.isNotEmpty) {
           _selectedTableId = tables.first.id;
         }
+        // Rebuild sesi dari awal — hapus entry lama dulu
+        _sessions.clear();
       });
-      // Muat sesi & tagihan untuk meja yang terisi
       for (final t in tables.where((t) => !t.isAvailable)) {
         try {
           final session =
@@ -186,6 +191,14 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   void _subscribeOrders() {
     _orderSub?.cancel();
     _orderSub = _posService.streamOrders().listen((orders) {
+      if (!mounted) return;
+      _loadTables();
+    }, onError: (_) {});
+  }
+
+  void _subscribeTables() {
+    _tableSub?.cancel();
+    _tableSub = _tableService.streamTables().listen((tables) {
       if (!mounted) return;
       _loadTables();
     }, onError: (_) {});
@@ -275,6 +288,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       _loadMenu();
       _loadTables();
       _subscribeOrders();
+      _subscribeTables();
     } else if (mounted) {
       _goBack();
     }
@@ -671,7 +685,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
                 contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
               items: const [
-                DropdownMenuItem(value: 'dine_in', child: Text('Dine In')),
                 DropdownMenuItem(value: 'take_away', child: Text('Takeaway')),
                 DropdownMenuItem(value: 'delivery', child: Text('Delivery')),
               ],
@@ -714,39 +727,24 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
 
   Future<void> _submitCartOrder() async {
     if (_cart.isEmpty) return;
-    setState(() => _loading = true);
-    try {
-      final invoice = 'INV-${DateTime.now().millisecondsSinceEpoch}';
-      final order = await _posService.createOrder(
-        invoiceNumber: invoice,
+
+    // DEFERRED SAVE: cart items tidak disimpan ke DB sebelum pembayaran dikonfirmasi.
+    // Jika checkout dibatalkan, keranjang tetap utuh.
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CheckoutDialog(
+        staff: widget.staff,
+        // bills kosong = manual order; cart items passed untuk diproses setelah bayar
+        cartItems: List.from(_cart),
         orderType: _orderType,
-        orderSource: 'pos',
-        staffId: widget.staff.id,
         shiftId: _activeShift?.id,
-        items: _cart.map((i) => OrderItemModel(
-          orderId: '',
-          menuId: i.product.id,
-          menuName: i.product.name,
-          quantity: i.quantity,
-          unitPrice: i.product.price,
-          notes: i.notes,
-        )).toList(),
-      );
-      if (!mounted) return;
-      setState(() => _cart.clear());
-      // Langsung buka dialog pembayaran
-      await showDialog(
-        context: context,
-        builder: (_) => CheckoutDialog(
-          bills: [order],
-          staff: widget.staff,
-        ),
-      );
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
+        onPaymentSuccess: () {
+          // Baru kosongkan keranjang setelah pembayaran berhasil
+          setState(() => _cart.clear());
+        },
+      ),
+    );
   }
 
   // ==========================================================
@@ -806,13 +804,30 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       barrierDismissible: false,
       builder: (_) => CloseShiftDialog(shift: _activeShift!),
     );
-    if (result == true && mounted) _goBack();
+    if (result == true && mounted) {
+      // Shift ditutup → lepas kunci single-device agar akun bisa dipakai
+      // di perangkat lain tanpa harus logout ke outlet login.
+      final prefs = await SharedPreferences.getInstance();
+      final deviceId = prefs.getString('device_id');
+      if (deviceId != null) {
+        try {
+          await _authService.unlockDevice(
+            staffId: widget.staff.id,
+            deviceId: deviceId,
+          );
+        } catch (_) {
+          // lock release gagal tidak menghalangi tutup shift
+        }
+      }
+      _goBack();
+    }
   }
 
   @override
   void dispose() {
     _orderSub?.cancel();
     _menuSub?.cancel();
+    _tableSub?.cancel();
     super.dispose();
   }
 }

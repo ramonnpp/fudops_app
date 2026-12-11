@@ -1,3 +1,4 @@
+// ignore_for_file: use_null_aware_elements
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/order_item_model.dart';
 import '../models/order_model.dart';
@@ -18,7 +19,7 @@ class PosService {
 
   Future<OrderModel> createOrder({
     required String invoiceNumber,
-    required String orderType, // dine_in | take_away | delivery
+    required String orderType, // dine_in | take_away
     required String orderSource, // pos | qr_guest
     required String staffId,
     String? outletId,

@@ -70,56 +70,89 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
   Future<void> _closeSession() async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(Icons.warning_amber_rounded,
-                  color: AppTheme.accent, size: 36),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Tutup Sesi Meja?',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'QR tamu akan dinonaktifkan. '
-              'Pastikan semua tagihan sudah dibayar.',
-              textAlign: TextAlign.center,
-              style:
-                  const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 20),
-            Row(
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: AppTheme.surface,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Batal'),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.warning_amber_rounded,
+                        color: AppTheme.accent,
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tutup Sesi Meja ${widget.table.tableNumber}',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            widget.table.tableName ?? widget.table.area,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'QR tamu akan dinonaktifkan. Pastikan semua tagihan sudah dibayar sebelum menutup sesi.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppTheme.textSecondary,
+                    height: 1.4,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.danger,
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogContext, false),
+                        child: const Text('Batal'),
+                      ),
                     ),
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Tutup Sesi'),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.danger,
+                        ),
+                        onPressed: () => Navigator.pop(dialogContext, true),
+                        child: const Text('Tutup Sesi'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -129,12 +162,10 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
     setState(() => _closing = true);
     try {
       await _sessionService.closeSession(widget.session.id);
-
-      // Update status meja → available
       await _tableService.setAvailable(widget.table.id);
 
       if (!mounted) return;
-      Navigator.pop(context, true); // → reload table map
+      Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -151,7 +182,7 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
 
   Future<void> _showBill() async {
     if (_bills.isEmpty) return;
-    await showDialog(
+    final paid = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => CheckoutDialog(
@@ -160,46 +191,61 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
         staff: widget.staff,
       ),
     );
-    _loadBills(); // refresh setelah checkout
+    if (paid == true) {
+      // Sudah dibayar: tutup detail dialog, kembali ke denah meja kasir.
+      if (mounted) Navigator.pop(context, true);
+    } else {
+      _loadBills();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      backgroundColor: AppTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header
+              // === Header ===
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
+                      color: AppTheme.success.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    child:
-                        const Icon(Icons.table_bar, color: AppTheme.primary),
+                    child: const Icon(
+                      Icons.check_circle_rounded,
+                      color: AppTheme.success,
+                      size: 26,
+                    ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Meja ${widget.table.tableNumber}',
-                          style: const TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w800),
+                        const Text(
+                          'Sesi Meja Aktif',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         Text(
-                          '${widget.session.guestCount} tamu • ${_durationStr(widget.session.openedAt)}',
+                          'Meja ${widget.table.tableNumber} • ${widget.table.capacity} Kursi',
                           style: const TextStyle(
-                              fontSize: 12, color: AppTheme.textSecondary),
+                            fontSize: 13,
+                            color: AppTheme.textSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -210,142 +256,198 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
 
-              // QR Code
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: Column(
-                  children: [
-                    QrImageView(
-                      data: _qrPayload,
-                      version: QrVersions.auto,
-                      size: 160,
-                      backgroundColor: Colors.white,
+              // === Durasi ===
+              Row(
+                children: [
+                  const Icon(
+                    Icons.schedule_rounded,
+                    color: AppTheme.textSecondary,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Durasi: ${_durationStr(widget.session.openedAt)}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _qrPayload,
-                      style: const TextStyle(
-                          fontSize: 9, color: AppTheme.textSecondary),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // === QR Code ===
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.border, width: 2),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      QrImageView(
+                        data: _qrPayload,
+                        version: QrVersions.auto,
+                        size: 180,
+                        backgroundColor: Colors.white,
+                        eyeStyle: const QrEyeStyle(
+                          eyeShape: QrEyeShape.square,
+                          color: AppTheme.primaryDark,
+                        ),
+                        dataModuleStyle: const QrDataModuleStyle(
+                          dataModuleShape: QrDataModuleShape.square,
+                          color: AppTheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.background,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Meja ${widget.table.tableNumber}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
+              Center(
+                child: Text(
+                  'Kode ${widget.session.sessionToken} • ${widget.table.capacity} Kursi',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSecondary,
+                    letterSpacing: 1,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
 
-              // Status tagihan
+              // === Status tagihan ===
               if (_loading)
                 const SizedBox(
                   height: 40,
                   child: Center(
-                      child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )),
-                )
-              else if (_bills.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.accent.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.info_outline_rounded,
-                          color: AppTheme.accent, size: 18),
-                      SizedBox(width: 8),
-                      Text(
-                        'Belum ada tagihan',
-                        style: TextStyle(
-                            color: AppTheme.accent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13),
-                      ),
-                    ],
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   ),
                 )
               else
-                GestureDetector(
-                  onTap: _showBill,
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.receipt_long_rounded,
-                            color: AppTheme.primary, size: 18),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Tagihan: ${CurrencyHelper.formatIDR(_billTotal)}',
-                          style: const TextStyle(
-                              color: AppTheme.primary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _bills.isEmpty
+                        ? AppTheme.accent.withValues(alpha: 0.1)
+                        : AppTheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _bills.isEmpty
+                            ? Icons.info_outline_rounded
+                            : Icons.receipt_long_rounded,
+                        color: _bills.isEmpty
+                            ? AppTheme.accent
+                            : AppTheme.primary,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          _bills.isEmpty
+                              ? 'Belum ada tagihan'
+                              : 'Total Tagihan: ${CurrencyHelper.formatIDR(_billTotal)}',
+                          style: TextStyle(
+                            color: _bills.isEmpty
+                                ? AppTheme.accent
+                                : AppTheme.primary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
                         ),
-                        const SizedBox(width: 6),
-                        const Icon(Icons.chevron_right_rounded,
-                            color: AppTheme.primary, size: 18),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
-              // Tombol aksi
+              // === Tombol aksi ===
               Row(
                 children: [
-                  if (_bills.isNotEmpty)
-                    Expanded(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accent,
-                          minimumSize: const Size(0, 50),
-                        ),
-                        onPressed: _showBill,
-                        child: const Text('Lihat Tagihan',
-                            style:
-                                TextStyle(fontWeight: FontWeight.w800)),
-                      ),
-                    ),
-                  if (_bills.isNotEmpty) const SizedBox(width: 12),
                   Expanded(
-                    flex: _bills.isEmpty ? 2 : 1,
-                    child: ElevatedButton(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Fitur cetak akan terhubung ke printer termal.',
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.print_rounded),
+                      label: const Text('Cetak Tiket QR'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _closing
-                            ? AppTheme.textSecondary
-                            : AppTheme.danger,
-                        minimumSize: const Size(0, 50),
+                        backgroundColor: AppTheme.accent,
                       ),
-                      onPressed: _closing ? null : _closeSession,
-                      child: _closing
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Text('Tutup Sesi',
-                              style: TextStyle(fontWeight: FontWeight.w800)),
+                      onPressed: _bills.isEmpty ? null : _showBill,
+                      icon: const Icon(Icons.receipt_long_rounded),
+                      label: const Text('Lihat Tagihan'),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _closing
+                        ? AppTheme.textSecondary
+                        : AppTheme.danger,
+                  ),
+                  onPressed: _closing ? null : _closeSession,
+                  child: _closing
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Tutup Sesi'),
+                ),
               ),
             ],
           ),

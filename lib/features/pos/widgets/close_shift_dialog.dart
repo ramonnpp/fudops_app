@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_helper.dart';
+import '../../../core/utils/rupiah_input_formatter.dart';
 import '../../../models/shift_model.dart';
 import '../../../services/shift_service.dart';
 import '../../../services/pos_service.dart';
@@ -347,17 +348,14 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
                           const SizedBox(height: 16),
                           TextFormField(
                             controller: _actualController,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [RupiahInputFormatter()],
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                             ),
                             onChanged: (value) => setState(() {
-                              _actualCash = num.tryParse(
-                                value.replaceAll(RegExp(r'[^0-9]'), ''),
-                              );
+                              _actualCash = parseRupiahToInt(value);
                             }),
                             decoration: const InputDecoration(
                               labelText: 'Uang Fisik Aktual di Laci',

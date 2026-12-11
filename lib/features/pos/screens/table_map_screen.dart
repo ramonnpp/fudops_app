@@ -10,6 +10,7 @@ import '../../../services/table_session_service.dart';
 import '../../../services/pos_service.dart';
 import '../widgets/open_table_session_dialog.dart';
 import '../widgets/table_session_detail_dialog.dart';
+import '../widgets/realistic_table_widget.dart';
 
 class TableMapScreen extends StatefulWidget {
   final StaffModel staff;
@@ -130,12 +131,6 @@ class _TableMapScreenState extends State<TableMapScreen> {
     super.dispose();
   }
 
-  Color _statusColor(TableModel t) {
-    if (t.isBilling) return AppTheme.danger;
-    if (t.isOccupied) return AppTheme.primary;
-    return AppTheme.success;
-  }
-
   String _statusLabel(TableModel t) {
     if (t.isBilling) return 'Minta Tagihan';
     if (t.isOccupied) return 'Terisi';
@@ -143,97 +138,168 @@ class _TableMapScreenState extends State<TableMapScreen> {
   }
 
   Widget _buildTableCard(TableModel table) {
-    final color = _statusColor(table);
     final session = _sessions[table.id];
     final billTotal = _openBillTotal[table.id];
+    final isOccupied = !table.isAvailable;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final isSmall = constraints.maxWidth < 170;
+        final cardColor = isOccupied
+            ? (table.isBilling ? AppTheme.danger : AppTheme.primary)
+            : AppTheme.success;
+
         return InkWell(
           onTap: () => _handleTableTap(table),
           borderRadius: BorderRadius.circular(16),
           child: Container(
-            padding: EdgeInsets.all(isSmall ? 12 : 14),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: color.withValues(alpha: 0.5), width: 2),
+              border: Border.all(
+                color: isOccupied
+                    ? cardColor.withValues(alpha: 0.6)
+                    : AppTheme.border,
+                width: 2,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: color.withValues(alpha: 0.1),
+                  color: isOccupied
+                      ? cardColor.withValues(alpha: 0.12)
+                      : Colors.black.withValues(alpha: 0.04),
                   blurRadius: 8,
-                  offset: const Offset(0, 2),
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        table.tableNumber,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
+                // Header: nomor meja + status
+                Padding(
+                  padding: EdgeInsets.all(isSmall ? 10 : 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          table.tableNumber,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                    ),
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isOccupied
+                                ? Icons.qr_code_2_rounded
+                                : Icons.circle,
+                            size: isOccupied ? 16 : 10,
+                            color: isOccupied ? cardColor : cardColor,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _statusLabel(table),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: cardColor,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                if (!table.isAvailable && session != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    '${session.guestCount} tamu • ${_durationStr(session.openedAt)}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
+
+                // Ilustrasi meja 2D + kursi
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: RealisticTableWidget(
+                      capacity: table.capacity,
+                      occupied: isOccupied,
+                      billing: table.isBilling,
+                      tableNumber: table.tableNumber,
+                      durationLabel: isOccupied && session != null
+                          ? _durationStr(session.openedAt)
+                          : null,
                     ),
                   ),
-                ],
-                if (!table.isAvailable) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _statusLabel(table),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
+                ),
+
+                // Footer: kapasitas + info sesi + tagihan
+                Padding(
+                  padding: EdgeInsets.all(isSmall ? 10 : 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.event_seat_rounded,
+                              size: 13, color: AppTheme.textSecondary),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${table.capacity} Kursi',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          if (isOccupied && session != null) ...[
+                            const SizedBox(width: 10),
+                            const Icon(Icons.schedule_rounded,
+                                size: 13, color: AppTheme.textSecondary),
+                            const SizedBox(width: 4),
+                            Text(
+                              _durationStr(session.openedAt),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (isOccupied) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _statusLabel(table),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: cardColor,
+                          ),
+                        ),
+                      ],
+                      if (billTotal != null && billTotal > 0) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          CurrencyHelper.formatIDR(billTotal),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-                if (billTotal != null && billTotal > 0) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    CurrencyHelper.formatIDR(billTotal),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                ],
+                ),
               ],
             ),
           ),
@@ -344,7 +410,13 @@ class _TableMapScreenState extends State<TableMapScreen> {
                   Wrap(
                     spacing: 12,
                     runSpacing: 12,
-                    children: _tables.map(_buildTableCard).toList(),
+                    children: _tables.map((t) {
+                      return SizedBox(
+                        width: 180,
+                        height: 210,
+                        child: _buildTableCard(t),
+                      );
+                    }).toList(),
                   ),
                 ],
               ),

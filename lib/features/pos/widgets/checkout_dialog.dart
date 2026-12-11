@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_helper.dart';
+import '../../../core/utils/rupiah_input_formatter.dart';
+import '../../../core/widgets/app_toast.dart';
+import '../../../models/cart_item_model.dart';
+import '../../../models/order_item_model.dart';
 import '../../../models/order_model.dart';
 import '../../../models/staff_model.dart';
 import '../../../models/table_model.dart';
@@ -13,12 +17,20 @@ class CheckoutDialog extends StatefulWidget {
   final TableModel? table;
   final List<OrderModel> bills;
   final StaffModel staff;
+  final List<CartItemModel>? cartItems;
+  final String? orderType;
+  final int? shiftId;
+  final VoidCallback? onPaymentSuccess;
 
   const CheckoutDialog({
     super.key,
     this.table,
-    required this.bills,
+    this.bills = const [],
     required this.staff,
+    this.cartItems,
+    this.orderType,
+    this.shiftId,
+    this.onPaymentSuccess,
   });
 
   @override
@@ -41,7 +53,21 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
   bool _loading = false;
   String? _error;
 
-  num get _subtotal => widget.bills.fold(0, (sum, b) => sum + b.grandTotal);
+  // Rincian item per tagihan: orderId -> items
+  Map<String, List<OrderItemModel>> _itemsByOrder = {};
+  bool _loadingItems = true;
+
+  bool get _isManualOrder =>
+      widget.cartItems != null &&
+      widget.cartItems!.isNotEmpty &&
+      widget.bills.isEmpty;
+
+  num get _subtotal {
+    if (_isManualOrder) {
+      return widget.cartItems!.fold<num>(0, (sum, i) => sum + i.subtotal);
+    }
+    return widget.bills.fold(0, (sum, b) => sum + b.grandTotal);
+  }
 
   num get _discountAmount {
     final nominal =
@@ -59,10 +85,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
   num get _grandTotal => _subtotal - _discountAmount + _taxAmount + _serviceAmount;
 
   num get _change =>
-      (_cashReceived ?? 0) > _grandTotal
-          ? (_cashReceived ?? 0) - _grandTotal
-          : 0;
-
+      (_cashReceived ?? 0) > _grandTotal ? (_cashReceived ?? 0) - _grandTotal : 0;
 
   @override
   void initState() {
@@ -75,10 +98,29 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
       });
     });
     _discountNominalController.addListener(() => setState(() {}));
+    _loadOrderItems();
   }
 
-
-
+  Future<void> _loadOrderItems() async {
+    if (_isManualOrder) {
+      // Manual order: item langsung dari keranjang
+      setState(() => _loadingItems = false);
+      return;
+    }
+    try {
+      final result = <String, List<OrderItemModel>>{};
+      for (final bill in widget.bills) {
+        result[bill.id] = await _posService.getOrderItems(bill.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        _itemsByOrder = result;
+        _loadingItems = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingItems = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +184,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                 widget.table != null
                     ? 'Checkout Meja ${widget.table!.tableNumber}'
                     : 'Checkout Pesanan',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               Text(
                 '${widget.bills.length} tagihan • Kasir: ${widget.staff.name}',
@@ -162,6 +205,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _buildOrderDetails(),
+        const SizedBox(height: 14),
         Text(
           'Metode Pembayaran',
           style: TextStyle(
@@ -189,6 +234,155 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
           _buildDebitPanel(),
         const SizedBox(height: 14),
         _buildDiscountPanel(),
+      ],
+    );
+  }
+
+  Widget _buildOrderDetails() {
+    // Manual order: pakai item dari keranjang
+    final manualItems = _isManualOrder ? (widget.cartItems ?? []) : null;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Rincian Pesanan',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+          ),
+          const SizedBox(height: 10),
+          if (manualItems != null)
+            _buildItemList(
+              manualItems.map((i) => (
+                orderId: '',
+                name: i.product.name,
+                qty: i.quantity,
+                price: i.unitPrice,
+                notes: i.notes,
+              )),
+            )
+          else if (_loadingItems)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else if (widget.bills.isEmpty)
+            const Text(
+              'Tidak ada pesanan.',
+              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+            )
+          else
+            for (final bill in widget.bills) ...[
+              _buildBillCard(bill),
+              const SizedBox(height: 8),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBillCard(OrderModel bill) {
+    final items = _itemsByOrder[bill.id] ?? [];
+    final itemsWidget = items.isEmpty
+        ? const Text(
+            'Tidak ada item.',
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+          )
+        : _buildItemList(items.map((i) => (
+            orderId: i.orderId,
+            name: i.menuName,
+            qty: i.quantity,
+            price: i.unitPrice,
+            notes: i.notes,
+          )));
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            bill.invoiceNumber,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          itemsWidget,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemList(
+    Iterable<({String orderId, String name, int qty, num price, String? notes})>
+        items,
+  ) {
+    return Column(
+      children: [
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${item.qty}×',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (item.notes != null && item.notes!.isNotEmpty)
+                        Text(
+                          item.notes!,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Text(
+                  CurrencyHelper.formatIDR(item.price * item.qty),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -239,6 +433,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
         TextFormField(
           controller: _cashReceivedController,
           keyboardType: TextInputType.number,
+          inputFormatters: [RupiahInputFormatter()],
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           decoration: const InputDecoration(
             labelText: 'Uang Diterima',
@@ -256,7 +451,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
           runSpacing: 8,
           children: [
             _quickCashChip('Uang Pas', _grandTotal),
-            for (final nominal in quickCash) _quickCashChip(CurrencyHelper.formatIDR(nominal), nominal),
+            for (final nominal in quickCash)
+              _quickCashChip(CurrencyHelper.formatIDR(nominal), nominal),
           ],
         ),
         const SizedBox(height: 10),
@@ -269,10 +465,12 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Kembalian', style: TextStyle(fontWeight: FontWeight.w700)),
+              const Text('Kembalian',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
               Text(
                 CurrencyHelper.formatIDR(_change),
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.success),
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800, color: AppTheme.success),
               ),
             ],
           ),
@@ -328,7 +526,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
               const SizedBox(height: 8),
               Text(
                 CurrencyHelper.formatIDR(_grandTotal),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               const Text(
@@ -373,7 +572,9 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Diskon & Pajak', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+          const Text('Diskon & Pajak',
+              style:
+                  TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -381,6 +582,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                 child: TextFormField(
                   controller: _discountNominalController,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [RupiahInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: 'Diskon (Rp)',
                     prefixText: 'Rp ',
@@ -391,7 +593,10 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
               Expanded(
                 child: DropdownButtonFormField<num>(
                   // ignore: deprecated_member_use
-                  value: _discountPercent == 0 && _discountNominalController.text.isEmpty ? 0 : _discountPercent,
+                  value: _discountPercent == 0 &&
+                          _discountNominalController.text.isEmpty
+                      ? 0
+                      : _discountPercent,
                   decoration: const InputDecoration(labelText: 'Diskon (%)'),
                   items: [
                     for (final p in const <num>[0, 5, 10, 15, 20])
@@ -456,7 +661,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
         if (_taxAmount > 0)
           _summaryRow('PB1 ($_taxPercent%)', CurrencyHelper.formatIDR(_taxAmount)),
         if (_serviceAmount > 0)
-          _summaryRow('Service ($_servicePercent%)', CurrencyHelper.formatIDR(_serviceAmount)),
+          _summaryRow('Service ($_servicePercent%)',
+              CurrencyHelper.formatIDR(_serviceAmount)),
         const Divider(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -485,7 +691,9 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 13, color: AppTheme.textSecondary)),
           Text(
             value,
             style: TextStyle(
@@ -522,7 +730,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                 ? const SizedBox(
                     height: 20,
                     width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.2, color: Colors.white),
                   )
                 : Text(
                     'Bayar ${CurrencyHelper.formatIDR(_grandTotal)}',
@@ -534,20 +743,48 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
     );
   }
 
+  /// Proses pembayaran.
+  /// - Manual order: create order + items DI DB BARU setelah bayar dikonfirmasi
+  ///   (deferred save). Batal = tidak ada data masuk DB, keranjang tetap utuh.
+  /// - Table order: langsung update payment status ke 'paid'.
   Future<void> _processPayment() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      for (final bill in widget.bills) {
+      List<OrderModel> ordersToPay;
+
+      if (_isManualOrder) {
+        // DEFERRED SAVE: simpan ke DB sekarang (saat bayar dikonfirmasi)
+        final invoice = 'INV-${DateTime.now().millisecondsSinceEpoch}';
+        final order = await _posService.createOrder(
+          invoiceNumber: invoice,
+          orderType: widget.orderType ?? 'dine_in',
+          orderSource: 'pos',
+          staffId: widget.staff.id,
+          shiftId: widget.shiftId,
+          items: widget.cartItems!.map((i) => OrderItemModel(
+                orderId: '',
+                menuId: i.product.id,
+                menuName: i.product.name,
+                quantity: i.quantity,
+                unitPrice: i.product.price,
+                notes: i.notes,
+              )).toList(),
+        );
+        ordersToPay = [order];
+      } else {
+        ordersToPay = widget.bills;
+      }
+
+      for (final bill in ordersToPay) {
         await _posService.updatePaymentStatus(
           orderId: bill.id,
           status: 'paid',
           paymentMethod: _paymentMethod,
           cashReceived: _paymentMethod == 'cash' ? _cashReceived : null,
           changeAmount: _paymentMethod == 'cash' ? _change : null,
-          // Breakdown finansial
           subtotal: _subtotal,
           taxAmount: _taxAmount,
           serviceChargeAmount: _serviceAmount,
@@ -556,17 +793,23 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
         );
       }
 
-      if (widget.table != null) {
-        final session = await _sessionService.getActiveSessionForTable(widget.table!.id);
+      if (!_isManualOrder && widget.table != null) {
+        final session =
+            await _sessionService.getActiveSessionForTable(widget.table!.id);
         if (session != null) {
           await _sessionService.closeSession(session.id);
         }
         await _tableService.setAvailable(widget.table!.id);
       }
 
+      // Notifikasi sukses + callback ke POS untuk kosongkan keranjang
+      widget.onPaymentSuccess?.call();
+
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pembayaran berhasil & sesi meja ditutup.')),
+      AppToast.show(
+        context,
+        message: 'Pembayaran berhasil.',
+        type: AppToastType.success,
       );
       Navigator.pop(context, true);
     } catch (e) {
