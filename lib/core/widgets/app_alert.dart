@@ -39,7 +39,7 @@ class AppAlert extends StatefulWidget {
     required AppAlertType type,
     required String title,
     String? message,
-    String? confirmLabel,
+    String? confirmLabel = 'Mengerti',
     String? cancelLabel,
     bool showActions = true,
   }) {
@@ -53,7 +53,7 @@ class AppAlert extends StatefulWidget {
         type: type,
         title: title,
         message: message,
-        confirmLabel: confirmLabel,
+        confirmLabel: confirmLabel ?? 'Mengerti',
         cancelLabel: cancelLabel,
         showActions: showActions,
       ),

@@ -3,6 +3,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../models/staff_model.dart';
 import 'outlet_settings_screen.dart';
 import 'menu_manager_screen.dart';
+import 'table_manager_screen.dart';
 
 /// Pintu masuk modul backoffice admin/manajer.
 /// Menampung menu ke modul manajemen (Outlet, Menu, dst. bertahap).
@@ -45,7 +46,9 @@ class AdminHomeScreen extends StatelessWidget {
             icon: Icons.table_restaurant_rounded,
             title: 'Manajemen Meja',
             subtitle: 'Tambah & atur meja, zona, dan kapasitas',
-            comingSoon: true,
+            onTap: () => Navigator.of(context).push(
+              AppTheme.fadeSlideRoute(TableManagerScreen(staff: staff)),
+            ),
           ),
           const SizedBox(height: 10),
           _tile(
