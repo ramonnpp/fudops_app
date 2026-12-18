@@ -22,4 +22,27 @@ class CategoryModel {
       isActive: map['is_active'] as bool? ?? true,
     );
   }
+
+  Map<String, dynamic> toMap() => {
+        'outlet_id': outletId,
+        'name': name,
+        'sort_order': sortOrder,
+        'is_active': isActive,
+      };
+
+  CategoryModel copyWith({
+    int? id,
+    String? outletId,
+    String? name,
+    int? sortOrder,
+    bool? isActive,
+  }) {
+    return CategoryModel(
+      id: id ?? this.id,
+      outletId: outletId ?? this.outletId,
+      name: name ?? this.name,
+      sortOrder: sortOrder ?? this.sortOrder,
+      isActive: isActive ?? this.isActive,
+    );
+  }
 }
