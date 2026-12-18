@@ -5,6 +5,7 @@ import 'outlet_settings_screen.dart';
 import 'menu_manager_screen.dart';
 import 'table_manager_screen.dart';
 import 'staff_manager_screen.dart';
+import 'audit_log_screen.dart';
 
 /// Pintu masuk modul backoffice admin/manajer.
 /// Menampung menu ke modul manajemen (Outlet, Menu, dst. bertahap).
@@ -59,6 +60,16 @@ class AdminHomeScreen extends StatelessWidget {
             subtitle: 'Akun staf, jabatan, dan PIN',
             onTap: () => Navigator.of(context).push(
               AppTheme.fadeSlideRoute(StaffManagerScreen(staff: staff)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _tile(
+            context,
+            icon: Icons.history_rounded,
+            title: 'Audit Log',
+            subtitle: 'Jejak aktivitas sensitif: tutup paksa, ubah harga, void',
+            onTap: () => Navigator.of(context).push(
+              AppTheme.fadeSlideRoute(AuditLogScreen(staff: staff)),
             ),
           ),
           const SizedBox(height: 10),

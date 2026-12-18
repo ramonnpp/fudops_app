@@ -8,13 +8,22 @@ import '../../../core/utils/rupiah_input_formatter.dart';
 import '../../../models/category_model.dart';
 import '../../../models/product_model.dart';
 import '../../../models/staff_model.dart';
+import '../../../models/activity_log_model.dart';
+import '../../../services/audit_service.dart';
 import '../../../services/menu_manager_service.dart';
 
 /// Sprint 4 #2 — Manajemen Katalog Menu & Kategori (Backoffice).
 class MenuManagerScreen extends StatefulWidget {
   final StaffModel staff;
   final MenuManagerApi? service;
-  const MenuManagerScreen({super.key, required this.staff, this.service});
+  /// Opsional — untuk injeksi audit palsu pada pengujian.
+  final AuditApi? auditService;
+  const MenuManagerScreen({
+    super.key,
+    required this.staff,
+    this.service,
+    this.auditService,
+  });
 
   @override
   State<MenuManagerScreen> createState() => _MenuManagerScreenState();
@@ -23,6 +32,7 @@ class MenuManagerScreen extends StatefulWidget {
 class _MenuManagerScreenState extends State<MenuManagerScreen>
     with SingleTickerProviderStateMixin {
   late final MenuManagerApi _service;
+  late final AuditApi _audit;
   late final TabController _tab;
 
   List<CategoryModel> _categories = [];
@@ -38,6 +48,7 @@ class _MenuManagerScreenState extends State<MenuManagerScreen>
   void initState() {
     super.initState();
     _service = widget.service ?? MenuManagerService();
+    _audit = widget.auditService ?? AuditService();
     _tab = TabController(length: 2, vsync: this);
     _load();
   }
@@ -165,6 +176,24 @@ class _MenuManagerScreenState extends State<MenuManagerScreen>
         await _service.createProduct(result.toProduct());
       } else {
         await _service.updateProduct(result.toProduct(id: existing.id));
+        // Catat perubahan harga (aksi sensitif) jika harga berubah.
+        if (existing.price != result.price) {
+          await _audit.log(
+            actionType: AuditAction.updateMenuPrice,
+            staffId: widget.staff.id,
+            description:
+                'Ubah harga "${existing.name}": '
+                '${CurrencyHelper.formatIDR(existing.price)} → '
+                '${CurrencyHelper.formatIDR(result.price)}.',
+            referenceTable: 'menus',
+            referenceId: existing.id.toString(),
+            metadata: {
+              'menu_id': existing.id,
+              'old_price': existing.price,
+              'new_price': result.price,
+            },
+          );
+        }
       }
       if (!mounted) return;
       AppToast.show(context,

@@ -1,10 +1,39 @@
 import 'package:fudops_app/features/admin/screens/menu_manager_screen.dart';
+import 'package:fudops_app/models/activity_log_model.dart';
 import 'package:fudops_app/models/category_model.dart';
 import 'package:fudops_app/models/product_model.dart';
 import 'package:fudops_app/models/staff_model.dart';
+import 'package:fudops_app/services/audit_service.dart';
 import 'package:fudops_app/services/menu_manager_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// Audit palsu — mencatat panggilan log untuk diverifikasi bila perlu.
+class _FakeAudit implements AuditApi {
+  final List<Map<String, dynamic>> entries = [];
+
+  @override
+  Future<void> log({
+    required String actionType,
+    required String description,
+    String? staffId,
+    String? authorizedBy,
+    String? outletId,
+    String? referenceTable,
+    String? referenceId,
+    Map<String, dynamic>? metadata,
+  }) async {
+    entries.add({'actionType': actionType, 'metadata': metadata});
+  }
+
+  @override
+  Future<List<ActivityLogModel>> getLogs({
+    String? actionType,
+    String? search,
+    int limit = 100,
+  }) async =>
+      [];
+}
 
 /// Service palsu berbasis memori — tidak menyentuh Supabase.
 class _FakeMenuService implements MenuManagerApi {
@@ -93,7 +122,8 @@ void main() {
     );
 
     await tester.pumpWidget(MaterialApp(
-      home: MenuManagerScreen(staff: _staff('admin'), service: fake),
+      home: MenuManagerScreen(
+          staff: _staff('admin'), service: fake, auditService: _FakeAudit()),
     ));
     await tester.pumpAndSettle();
 
@@ -114,7 +144,8 @@ void main() {
     );
 
     await tester.pumpWidget(MaterialApp(
-      home: MenuManagerScreen(staff: _staff('cashier'), service: fake),
+      home: MenuManagerScreen(
+          staff: _staff('cashier'), service: fake, auditService: _FakeAudit()),
     ));
     await tester.pumpAndSettle();
 
@@ -126,7 +157,8 @@ void main() {
     final fake = _FakeMenuService();
 
     await tester.pumpWidget(MaterialApp(
-      home: MenuManagerScreen(staff: _staff('admin'), service: fake),
+      home: MenuManagerScreen(
+          staff: _staff('admin'), service: fake, auditService: _FakeAudit()),
     ));
     await tester.pumpAndSettle();
 
@@ -155,7 +187,8 @@ void main() {
     final fake = _FakeMenuService()..throwOnLoad = true;
 
     await tester.pumpWidget(MaterialApp(
-      home: MenuManagerScreen(staff: _staff('admin'), service: fake),
+      home: MenuManagerScreen(
+          staff: _staff('admin'), service: fake, auditService: _FakeAudit()),
     ));
     await tester.pumpAndSettle();
 

@@ -5,6 +5,8 @@ import '../../../core/utils/currency_helper.dart';
 import '../../../models/order_model.dart';
 import '../../../models/table_model.dart';
 import '../../../models/table_session_model.dart';
+import '../../../models/activity_log_model.dart';
+import '../../../services/audit_service.dart';
 import '../../../services/pos_service.dart';
 import '../../../services/table_session_service.dart';
 import '../../../services/table_service.dart';
@@ -30,6 +32,7 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
   final _posService = PosService();
   final _sessionService = TableSessionService();
   final _tableService = TableService();
+  final _auditService = AuditService();
 
   List<OrderModel> _bills = [];
   num _billTotal = 0;
@@ -161,8 +164,27 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
 
     setState(() => _closing = true);
     try {
+      // Catat dulu sebelum menutup — butuh snapshot tagihan yang belum lunas.
+      final unpaidTotal = _billTotal;
+      final staffId = _staffIdOf(widget.staff);
       await _sessionService.closeSession(widget.session.id);
       await _tableService.setAvailable(widget.table.id);
+
+      await _auditService.log(
+        actionType: AuditAction.forceCloseSession,
+        staffId: staffId,
+        description:
+            'Tutup paksa sesi Meja ${widget.table.tableNumber} tanpa pelunasan.'
+            '${unpaidTotal > 0 ? ' Tagihan belum lunas: ${CurrencyHelper.formatIDR(unpaidTotal)}.' : ''}',
+        referenceTable: 'table_sessions',
+        referenceId: widget.session.id,
+        metadata: {
+          'table_id': widget.table.id,
+          'table_number': widget.table.tableNumber,
+          'session_token': widget.session.sessionToken,
+          'unpaid_total': unpaidTotal,
+        },
+      );
 
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -177,6 +199,15 @@ class _TableSessionDetailDialogState extends State<TableSessionDetailDialog> {
       }
     } finally {
       if (mounted) setState(() => _closing = false);
+    }
+  }
+
+  /// staff bisa StaffModel atau dynamic; ambil id dengan aman.
+  String? _staffIdOf(dynamic staff) {
+    try {
+      return staff?.id?.toString();
+    } catch (_) {
+      return null;
     }
   }
 
