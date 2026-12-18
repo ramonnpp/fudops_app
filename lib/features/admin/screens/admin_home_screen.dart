@@ -6,6 +6,7 @@ import 'menu_manager_screen.dart';
 import 'table_manager_screen.dart';
 import 'staff_manager_screen.dart';
 import 'audit_log_screen.dart';
+import 'backoffice_dashboard_screen.dart';
 
 /// Pintu masuk modul backoffice admin/manajer.
 /// Menampung menu ke modul manajemen (Outlet, Menu, dst. bertahap).
@@ -78,7 +79,9 @@ class AdminHomeScreen extends StatelessWidget {
             icon: Icons.insights_rounded,
             title: 'Dashboard & Laporan',
             subtitle: 'Omzet, menu terlaris, rekap shift',
-            comingSoon: true,
+            onTap: () => Navigator.of(context).push(
+              AppTheme.fadeSlideRoute(BackofficeDashboardScreen(staff: staff)),
+            ),
           ),
         ],
       ),
