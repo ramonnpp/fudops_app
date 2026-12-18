@@ -17,6 +17,7 @@ import '../../../services/shift_service.dart';
 import '../../../services/table_service.dart';
 import '../../../services/table_session_service.dart';
 import '../../auth/screens/staff_pin_screen.dart';
+import '../../admin/screens/outlet_settings_screen.dart';
 import '../widgets/close_shift_dialog.dart';
 import '../widgets/open_shift_dialog.dart';
 import 'table_map_screen.dart';
@@ -441,6 +442,16 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
             AppTheme.fadeSlideRoute(TableMapScreen(staff: widget.staff)),
           ),
         ),
+        if (widget.staff.role == 'admin' || widget.staff.role == 'manager')
+          IconButton(
+            icon: const Icon(Icons.settings_rounded),
+            tooltip: 'Pengaturan Outlet',
+            onPressed: () => Navigator.of(context).push(
+              AppTheme.fadeSlideRoute(
+                OutletSettingsScreen(staff: widget.staff),
+              ),
+            ),
+          ),
         IconButton(
           icon: const Icon(Icons.lock_outline_rounded),
           tooltip: 'Tutup Shift',
