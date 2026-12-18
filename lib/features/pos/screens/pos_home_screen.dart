@@ -59,10 +59,47 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   StreamSubscription? _menuSub;
   StreamSubscription? _tableSub;
 
+  // Single-device lock
+  String? _deviceId;
+  Timer? _idleTimer;
+  static const _idleMinutes = 30;
+
   @override
   void initState() {
     super.initState();
+    _initDeviceAndTimer();
     _loadShift();
+  }
+
+  Future<void> _initDeviceAndTimer() async {
+    final prefs = await SharedPreferences.getInstance();
+    _deviceId = prefs.getString('device_id');
+    _startIdleTimer();
+  }
+
+  void _startIdleTimer() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(const Duration(minutes: _idleMinutes), _onIdleTimeout);
+  }
+
+  void _resetIdleTimer() {
+    if (_activeShift != null) _startIdleTimer();
+  }
+
+  Future<void> _onIdleTimeout() async {
+    if (_deviceId != null) {
+      await _authService.unlockAllForDevice(_deviceId!);
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sesi berakhir — tidak ada aktivitas.'),
+          backgroundColor: AppTheme.accent,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      _goBack();
+    }
   }
 
   // ==========================================================
@@ -83,7 +120,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       final shift = shifts.first;
 
       if (shift.cashierId != widget.staff.id) {
-        // Shift milik staff lain — wajib tutup dulu
         final prevStaff = await _authService.getStaffById(shift.cashierId);
         final prevName = prevStaff?.name ?? 'Staff sebelumnya';
         final closeFirst = await _showForceCloseDialog(prevName);
@@ -91,7 +127,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
           _goBack();
           return;
         }
-        // User pilih tutup shift → buka CloseShiftDialog
         if (!mounted) return;
         final closed = await showDialog<bool>(
           context: context,
@@ -102,20 +137,17 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
           _goBack();
           return;
         }
-        // Shift ditutup → cek apakah ada shift baru
         final updatedShifts = await _shiftService.getOpenShift();
         if (!mounted) return;
         if (updatedShifts.isEmpty) {
           setState(() => _activeShift = null);
           await _showOpenShiftDialog();
         } else {
-          // Ada shift baru (bisa jadi dari reopen atau shift lain)
           setState(() => _activeShift = updatedShifts.first);
           if (updatedShifts.first.cashierId == widget.staff.id) {
             _loadMenu();
             _loadTables();
             _subscribeOrders();
-      _subscribeTables();
             _subscribeTables();
           } else {
             _goBack();
@@ -138,6 +170,11 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _goBack() {
+    Navigator.of(context)
+        .pushReplacement(AppTheme.fadeSlideRoute(const StaffPinScreen()));
   }
 
   Future<void> _loadMenu() async {
@@ -294,11 +331,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
     }
   }
 
-  void _goBack() {
-    Navigator.of(context)
-        .pushReplacement(AppTheme.fadeSlideRoute(const StaffPinScreen()));
-  }
-
   // ==========================================================
   // KERANJANG
   // ==========================================================
@@ -343,29 +375,40 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final isTablet = MediaQuery.of(context).size.width >= 768;
-    return Scaffold(
-      backgroundColor: AppTheme.background,
-      appBar: _buildAppBar(),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : isTablet
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 240,
-                      child: _buildLeftPanel(),
-                    ),
-                    Expanded(
-                      child: _buildMenuCatalog(),
-                    ),
-                    SizedBox(
-                      width: 300,
-                      child: _buildCartPanel(),
-                    ),
-                  ],
-                )
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_deviceId != null) await _authService.unlockAllForDevice(_deviceId!);
+        _goBack();
+      },
+      child: Listener(
+        onPointerDown: (_) => _resetIdleTimer(),
+        child: Scaffold(
+          backgroundColor: AppTheme.background,
+          appBar: _buildAppBar(),
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : isTablet
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 240,
+                          child: _buildLeftPanel(),
+                        ),
+                        Expanded(
+                          child: _buildMenuCatalog(),
+                        ),
+                        SizedBox(
+                          width: 300,
+                          child: _buildCartPanel(),
+                        ),
+                      ],
+                    )
               : _buildPhoneLayout(),
+        ),
+      ),
     );
   }
 
@@ -805,19 +848,9 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       builder: (_) => CloseShiftDialog(shift: _activeShift!),
     );
     if (result == true && mounted) {
-      // Shift ditutup → lepas kunci single-device agar akun bisa dipakai
-      // di perangkat lain tanpa harus logout ke outlet login.
-      final prefs = await SharedPreferences.getInstance();
-      final deviceId = prefs.getString('device_id');
-      if (deviceId != null) {
-        try {
-          await _authService.unlockDevice(
-            staffId: widget.staff.id,
-            deviceId: deviceId,
-          );
-        } catch (_) {
-          // lock release gagal tidak menghalangi tutup shift
-        }
+      // Lepas kunci: auto-unlock semua staff yang terkunci device ini
+      if (_deviceId != null) {
+        await _authService.unlockAllForDevice(_deviceId!);
       }
       _goBack();
     }
@@ -828,6 +861,11 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
     _orderSub?.cancel();
     _menuSub?.cancel();
     _tableSub?.cancel();
+    _idleTimer?.cancel();
+    // Auto-unlock saat exit tanpa tutup shift
+    if (_deviceId != null) {
+      _authService.unlockAllForDevice(_deviceId!);
+    }
     super.dispose();
   }
 }

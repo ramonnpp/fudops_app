@@ -149,6 +149,17 @@ class AuthService {
       throw Exception('Gagal melepas perangkat: ${e.toString()}');
     }
   }
+
+  /// Auto-unlock semua staff yang terkunci oleh deviceId ini.
+  /// Dipakai saat: timeout inaktivitas, exit screen tanpa logout.
+  Future<void> unlockAllForDevice(String deviceId) async {
+    try {
+      await _supabase.from('staff_profiles').update({
+        'active_device_id': null,
+        'last_active_at': null,
+      }).eq('active_device_id', deviceId);
+    } catch (_) {}
+  }
 }
 
 /// Error khusus saat akun dikunci di perangkat lain.

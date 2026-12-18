@@ -28,8 +28,8 @@ class _TableMapScreenState extends State<TableMapScreen> {
 
   List<TableModel> _tables = [];
   final Map<int, TableSessionModel> _sessions = {};
-  final Map<int, num> _openBillTotal =
-      {}; // tableId -> total tagihan belum lunas
+  // tableId -> total tagihan belum lunas
+  final Map<int, num> _openBillTotal = {};
   bool _loading = true;
   String? _error;
 
@@ -137,6 +137,47 @@ class _TableMapScreenState extends State<TableMapScreen> {
     return 'Kosong';
   }
 
+  String _durationStr(DateTime start) {
+    final d = DateTime.now().difference(start);
+    if (d.inHours > 0) {
+      return '${d.inHours}j ${d.inMinutes % 60}m';
+    }
+    return '${d.inMinutes}m';
+  }
+
+  // Legenda status: dipindah dari AppBar ke body agar tidak overflow di HP
+  Widget _buildLegend() {
+    Widget item(Color color, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.circle, size: 10, color: color),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.primary.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          item(AppTheme.success, 'Kosong'),
+          item(AppTheme.primary, 'Terisi'),
+          item(AppTheme.danger, 'Billing'),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTableCard(TableModel table) {
     final session = _sessions[table.id];
     final billTotal = _openBillTotal[table.id];
@@ -199,26 +240,33 @@ class _TableMapScreenState extends State<TableMapScreen> {
                           ),
                         ),
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            isOccupied
-                                ? Icons.qr_code_2_rounded
-                                : Icons.circle,
-                            size: isOccupied ? 16 : 10,
-                            color: isOccupied ? cardColor : cardColor,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _statusLabel(table),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isOccupied
+                                  ? Icons.qr_code_2_rounded
+                                  : Icons.circle,
+                              size: isOccupied ? 16 : 10,
                               color: cardColor,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                _statusLabel(table),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: cardColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -246,39 +294,58 @@ class _TableMapScreenState extends State<TableMapScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Icon(Icons.event_seat_rounded,
-                              size: 13, color: AppTheme.textSecondary),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${table.capacity} Kursi',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          if (isOccupied && session != null) ...[
-                            const SizedBox(width: 10),
-                            const Icon(Icons.schedule_rounded,
-                                size: 13, color: AppTheme.textSecondary),
-                            const SizedBox(width: 4),
-                            Text(
-                              _durationStr(session.openedAt),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.event_seat_rounded,
+                                size: 13,
                                 color: AppTheme.textSecondary,
                               ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${table.capacity} Kursi',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (isOccupied && session != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.schedule_rounded,
+                                  size: 13,
+                                  color: AppTheme.textSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _durationStr(session.openedAt),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
                         ],
                       ),
                       if (isOccupied) ...[
                         const SizedBox(height: 6),
                         Text(
                           _statusLabel(table),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
@@ -290,6 +357,8 @@ class _TableMapScreenState extends State<TableMapScreen> {
                         const SizedBox(height: 6),
                         Text(
                           CurrencyHelper.formatIDR(billTotal),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
@@ -308,14 +377,6 @@ class _TableMapScreenState extends State<TableMapScreen> {
     );
   }
 
-  String _durationStr(DateTime start) {
-    final d = DateTime.now().difference(start);
-    if (d.inHours > 0) {
-      return '${d.inHours}j ${d.inMinutes % 60}m';
-    }
-    return '${d.inMinutes}m';
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -329,42 +390,6 @@ class _TableMapScreenState extends State<TableMapScreen> {
             Text('Denah Meja Kasir'),
           ],
         ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.circle, size: 10, color: AppTheme.success),
-                SizedBox(width: 6),
-                Text(
-                  'Kosong',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-                SizedBox(width: 10),
-                Icon(Icons.circle, size: 10, color: AppTheme.primary),
-                SizedBox(width: 6),
-                Text(
-                  'Terisi',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-                SizedBox(width: 10),
-                Icon(Icons.circle, size: 10, color: AppTheme.danger),
-                SizedBox(width: 6),
-                Text(
-                  'Billing',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -403,20 +428,37 @@ class _TableMapScreenState extends State<TableMapScreen> {
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: _tables.map((t) {
-                      return SizedBox(
-                        width: 180,
-                        height: 210,
-                        child: _buildTableCard(t),
+                  _buildLegend(),
+                  const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      const minCardWidth = 160.0;
+                      const gap = 12.0;
+                      final maxWidth = constraints.maxWidth;
+
+                      // Hitung jumlah kolom yang muat, minimal 1
+                      var count = ((maxWidth + gap) / (minCardWidth + gap))
+                          .floor();
+                      if (count < 1) count = 1;
+
+                      final cardWidth = (maxWidth - gap * (count - 1)) / count;
+
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: _tables.map((t) {
+                          return SizedBox(
+                            width: cardWidth,
+                            height: 210,
+                            child: _buildTableCard(t),
+                          );
+                        }).toList(),
                       );
-                    }).toList(),
+                    },
                   ),
                 ],
               ),
