@@ -22,4 +22,27 @@ class StaffModel {
       isActive: map['is_active'] as bool? ?? true,
     );
   }
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'pin_code': pinCode,
+        'role': role,
+        'is_active': isActive,
+      };
+
+  StaffModel copyWith({
+    String? id,
+    String? name,
+    String? pinCode,
+    String? role,
+    bool? isActive,
+  }) {
+    return StaffModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      pinCode: pinCode ?? this.pinCode,
+      role: role ?? this.role,
+      isActive: isActive ?? this.isActive,
+    );
+  }
 }

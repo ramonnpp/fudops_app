@@ -4,6 +4,7 @@ import '../../../models/staff_model.dart';
 import 'outlet_settings_screen.dart';
 import 'menu_manager_screen.dart';
 import 'table_manager_screen.dart';
+import 'staff_manager_screen.dart';
 
 /// Pintu masuk modul backoffice admin/manajer.
 /// Menampung menu ke modul manajemen (Outlet, Menu, dst. bertahap).
@@ -56,7 +57,9 @@ class AdminHomeScreen extends StatelessWidget {
             icon: Icons.badge_rounded,
             title: 'Manajemen Staf',
             subtitle: 'Akun staf, jabatan, dan PIN',
-            comingSoon: true,
+            onTap: () => Navigator.of(context).push(
+              AppTheme.fadeSlideRoute(StaffManagerScreen(staff: staff)),
+            ),
           ),
           const SizedBox(height: 10),
           _tile(
