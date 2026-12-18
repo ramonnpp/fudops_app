@@ -1,12 +1,33 @@
+import 'dart:typed_data';
 import 'package:fudops_app/features/admin/screens/backoffice_dashboard_screen.dart';
 import 'package:fudops_app/models/order_item_model.dart';
 import 'package:fudops_app/models/order_model.dart';
 import 'package:fudops_app/models/sales_report_model.dart';
 import 'package:fudops_app/models/shift_model.dart';
 import 'package:fudops_app/models/staff_model.dart';
+import 'package:fudops_app/services/export_share_service.dart';
+import 'package:fudops_app/services/report_exporter.dart';
 import 'package:fudops_app/services/reports_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// Fake share — mencatat file yang "dibagikan" tanpa I/O nyata.
+class _FakeShare implements ExportShareApi {
+  final List<String> fileNames = [];
+  final List<String> mimeTypes = [];
+
+  @override
+  Future<String> saveAndShare({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    String? subject,
+  }) async {
+    fileNames.add(fileName);
+    mimeTypes.add(mimeType);
+    return '/tmp/$fileName';
+  }
+}
 
 OrderModel _order({
   required String id,
@@ -214,6 +235,91 @@ void main() {
     expect(find.text('Nasi Goreng'), findsOneWidget);
     expect(find.text('Ayu'), findsOneWidget);
   });
+
+  group('ReportExporter.buildCsv', () {
+    test('berisi bagian & nilai penting', () {
+      final report = SalesReport.aggregate(
+        from: DateTime(2026, 12, 18),
+        to: DateTime(2026, 12, 18),
+        orders: [
+          _order(id: 'a', total: 100000, source: 'pos', method: 'cash'),
+          _order(id: 'b', total: 50000, source: 'qr_guest', method: 'qris'),
+        ],
+        items: [
+          _item('a', 'Nasi Goreng', 2, 32000),
+          _item('b', 'Es Kopi', 1, 22000),
+        ],
+        shifts: [_shift(1, 's1')],
+        staffNames: {'s1': 'Ayu'},
+      );
+      final csv = ReportExporter.buildCsv(report);
+
+      expect(csv, contains('LAPORAN PENJUALAN FUDOPS'));
+      expect(csv, contains('RINGKASAN'));
+      expect(csv, contains('KANAL ORDER'));
+      expect(csv, contains('METODE PEMBAYARAN'));
+      expect(csv, contains('MENU TERLARIS'));
+      expect(csv, contains('REKAP SHIFT KASIR'));
+      expect(csv, contains('Nasi Goreng'));
+      expect(csv, contains('Ayu'));
+      // Selisih nilai omzet total (100k + 50k = 150k)
+      expect(csv, contains('Rp 150.000'));
+    });
+
+    test('meng-escape koma pada nama menu', () {
+      final report = SalesReport.aggregate(
+        from: DateTime(2026, 12, 18),
+        to: DateTime(2026, 12, 18),
+        orders: const [],
+        items: [_item('x', 'Es Teh, Manis', 1, 10000)],
+        shifts: const [],
+        staffNames: const {},
+      );
+      final csv = ReportExporter.buildCsv(report);
+      // Nama dengan koma harus dikutip
+      expect(csv, contains('"Es Teh, Manis"'));
+    });
+  });
+
+  testWidgets('tombol ekspor membagikan CSV lewat share', (tester) async {
+    final report = SalesReport.aggregate(
+      from: DateTime(2026, 12, 18),
+      to: DateTime(2026, 12, 18),
+      orders: [_order(id: 'a', total: 100000, source: 'pos', method: 'cash')],
+      items: [_item('a', 'Nasi Goreng', 1, 32000)],
+      shifts: const [],
+      staffNames: const {},
+    );
+    final fakeReports = _FakeReports(report);
+    final fakeShare = _FakeShare();
+
+    await tester.pumpWidget(MaterialApp(
+      home: BackofficeDashboardScreen(
+        staff: _staff('admin'),
+        service: fakeReports,
+        shareService: fakeShare,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Ketuk tombol ekspor di AppBar
+    await tester.tap(find.byIcon(Icons.share_rounded));
+    await tester.pumpAndSettle();
+
+    // Pilih CSV
+    await tester.tap(find.text('Ekspor CSV'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(fakeShare.fileNames.length, 1);
+    expect(fakeShare.fileNames.first.endsWith('.csv'), true);
+    expect(fakeShare.mimeTypes.first, 'text/csv');
+
+    // Habiskan timer toast
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+  });
+
 
   testWidgets('kasir tidak boleh melihat laporan', (tester) async {
     final fake = _FakeReports(SalesReport.empty(

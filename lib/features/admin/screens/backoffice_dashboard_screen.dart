@@ -1,19 +1,29 @@
+import 'dart:typed_data';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_helper.dart';
+import '../../../core/widgets/app_alert.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../../models/sales_report_model.dart';
 import '../../../models/staff_model.dart';
+import '../../../services/export_share_service.dart';
+import '../../../services/report_exporter.dart';
 import '../../../services/reports_service.dart';
 import '../widgets/daily_revenue_chart.dart';
 
-/// Sprint 4 #6 — Dashboard Analitik & Laporan.
+/// Sprint 4 #6 — Dashboard Analitik & Laporan (#7 ekspor CSV/PDF).
 class BackofficeDashboardScreen extends StatefulWidget {
   final StaffModel staff;
   final ReportsApi? service;
+
+  /// Opsional — untuk injeksi fake pada pengujian.
+  final ExportShareApi? shareService;
   const BackofficeDashboardScreen({
     super.key,
     required this.staff,
     this.service,
+    this.shareService,
   });
 
   @override
@@ -25,6 +35,7 @@ enum _Period { today, yesterday, last7, thisMonth, custom }
 
 class _BackofficeDashboardScreenState extends State<BackofficeDashboardScreen> {
   late final ReportsApi _service;
+  late final ExportShareApi _share;
 
   _Period _period = _Period.today;
   DateTime _customFrom = DateTime.now();
@@ -33,6 +44,7 @@ class _BackofficeDashboardScreenState extends State<BackofficeDashboardScreen> {
   SalesReport? _report;
   bool _loading = true;
   String? _error;
+  bool _exporting = false;
 
   bool get _canView =>
       widget.staff.role == 'admin' || widget.staff.role == 'manager';
@@ -41,6 +53,7 @@ class _BackofficeDashboardScreenState extends State<BackofficeDashboardScreen> {
   void initState() {
     super.initState();
     _service = widget.service ?? ReportsService();
+    _share = widget.shareService ?? ExportShareService();
     _load();
   }
 
@@ -139,6 +152,19 @@ class _BackofficeDashboardScreenState extends State<BackofficeDashboardScreen> {
         title: const Text('Dashboard & Laporan'),
         actions: [
           IconButton(
+            icon: _exporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.share_rounded),
+            tooltip: 'Ekspor Laporan',
+            onPressed: (_loading || _exporting || _report == null)
+                ? null
+                : _showExportOptions,
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Muat ulang',
             onPressed: _loading ? null : _load,
@@ -225,6 +251,98 @@ class _BackofficeDashboardScreenState extends State<BackofficeDashboardScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _showExportOptions() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.description_rounded,
+                  color: AppTheme.success),
+              title: const Text('Ekspor CSV'),
+              subtitle: const Text('Untuk Excel / Google Sheets'),
+              onTap: () => Navigator.pop(ctx, 'csv'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf_rounded,
+                  color: AppTheme.danger),
+              title: const Text('Ekspor PDF'),
+              subtitle: const Text('Laporan siap cetak / kirim'),
+              onTap: () => Navigator.pop(ctx, 'pdf'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+    await _export(choice);
+  }
+
+  Future<void> _export(String format) async {
+    final r = _report;
+    if (r == null) return;
+    setState(() => _exporting = true);
+    try {
+      final filenameBase = _fileBaseName(r);
+      if (format == 'csv') {
+        final csv = ReportExporter.buildCsv(r);
+        final bytes = Uint8List.fromList(utf8.encode(csv));
+        await _share.saveAndShare(
+          bytes: bytes,
+          fileName: '$filenameBase.csv',
+          mimeType: 'text/csv',
+          subject: 'Laporan Penjualan FudOps',
+        );
+      } else {
+        final bytes = await ReportExporter.buildPdf(
+          r,
+          outletName: widget.staff.name, // fallback; bisa diganti nama outlet
+        );
+        await _share.saveAndShare(
+          bytes: bytes,
+          fileName: '$filenameBase.pdf',
+          mimeType: 'application/pdf',
+          subject: 'Laporan Penjualan FudOps',
+        );
+      }
+      if (!mounted) return;
+      AppToast.show(context,
+          message: 'Laporan ${format.toUpperCase()} siap dibagikan.',
+          type: AppToastType.success);
+    } catch (e) {
+      if (mounted) {
+        AppAlert.show(
+          context: context,
+          type: AppAlertType.error,
+          title: 'Gagal ekspor',
+          message: e.toString().replaceAll('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  String _fileBaseName(SalesReport r) {
+    String d(DateTime x) =>
+        '${x.year}${x.month.toString().padLeft(2, '0')}${x.day.toString().padLeft(2, '0')}';
+    if (r.from.year == r.to.year &&
+        r.from.month == r.to.month &&
+        r.from.day == r.to.day) {
+      return 'Laporan-FudOps-${d(r.from)}';
+    }
+    return 'Laporan-FudOps-${d(r.from)}_${d(r.to)}';
   }
 
   Widget _buildError() {
